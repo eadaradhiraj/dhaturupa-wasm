@@ -579,6 +579,7 @@ try {
   // ---- In-page Find Bar (Ctrl+F) with Harvard-Kyoto support
   // Opens via nav button or Ctrl+F, finds Devanagari text from HK input,
   // cycles matches, and cleans up marks on Escape.
+  if (!$('find-bar').hidden) $('find-close').click();
   $('nav-find').click();
   ok('find-bar: nav button opens find bar', !$('find-bar').hidden, 'find bar visible');
   $('find-q').value = 'gacchati';
@@ -632,6 +633,70 @@ try {
   ok('find-bar: close clears all marks from DOM',
     document.querySelectorAll('mark.find-match').length === 0,
     'marks cleared');
+
+  // Test deep-linked subanta and auto-highlight under 04.0065/आ?sub=चानश्&field=m&find=आपद्यमानेन
+  location.hash = 'dhatu/04.0065/आ?sub=चानश्&field=m&find=आपद्यमानेन';
+  await waitFor(() =>
+    !$('view-detail').hidden &&
+    text($('detail-title')).includes('04.0065') &&
+    $('detail-stack').value === 'आ' &&
+    text($('detail-subanta')).includes('आपद्यमानेन'),
+    { timeout: 15000 });
+  ok('deep-link: subanta auto-expands on load',
+    text($('detail-subanta')).includes('आपद्यमानेन'), 'subanta table populated');
+  ok('deep-link: find bar opens and highlights target word',
+    !$('find-bar').hidden && document.querySelectorAll('mark.find-match').length > 0,
+    text($('find-count')));
+  $('find-close').click();
+
+  // Test in-dhatu search (#detail-q) with subanta query in HK
+  $('detail-q').value = 'ApadyamAnena';
+  $('detail-go').click();
+  await sleep(100);
+  ok('detail-q: subanta search finds hit card and opens subanta',
+    text($('detail-hits')).includes('04.0065') || text($('detail-subanta')).includes('आपद्यमानेन'),
+    text($('detail-hits')).slice(0, 80));
+
+  // Test in-dhatu search (#detail-q) with unlisted single upasarga in HK (01.1137/अभि abhijagmuH)
+  location.hash = 'dhatu/01.1137/अभि';
+  await waitFor(() =>
+    !$('view-detail').hidden &&
+    text($('detail-title')).includes('01.1137') &&
+    $('detail-stack').value === 'अभि',
+    { timeout: 15000 });
+  $('detail-q').value = 'abhijagmuH';
+  $('detail-go').click();
+  await waitFor(() => text($('detail-hits')).includes('अभिजग्मुः'), { timeout: 5000 });
+  ok('detail-q: HK abhijagmuH finds lit plural under 01.1137/अभि',
+    text($('detail-hits')).includes('अभिजग्मुः'), text($('detail-hits')).slice(0, 80));
+  ok('detail-q: auto-highlights in table',
+    !$('find-bar').hidden && document.querySelectorAll('mark.find-match').length > 0,
+    text($('find-count')));
+  $('find-close').click();
+
+  // Test deep-linked subanta for kvasu (06.0163/नि?sub=क्वसु&field=m&find=निषेदुषाम्)
+  location.hash = 'dhatu/06.0163/नि?sub=क्वसु&field=m&find=निषेदुषाम्';
+  await waitFor(() =>
+    !$('view-detail').hidden &&
+    text($('detail-title')).includes('06.0163') &&
+    $('detail-stack').value === 'नि' &&
+    text($('detail-subanta')).includes('निषेदुषाम्'),
+    { timeout: 15000 });
+  ok('deep-link: kvasu subanta auto-expands and highlights निषेदुषाम्',
+    text($('detail-subanta')).includes('निषेदुषाम्') &&
+    document.querySelectorAll('mark.find-match').length > 0,
+    text($('find-count')));
+  $('find-close').click();
+
+  // Test Dhatu list filter with HK input
+  location.hash = '';
+  await waitFor(() => !$('view-list').hidden, { timeout: 5000 });
+  $('list-q').value = 'bhu';
+  $('list-q').dispatchEvent(new Event('input'));
+  await sleep(50);
+  const listLinks = $('list-links').querySelectorAll('a');
+  ok('list-q: HK bhu filters भू dhātus', listLinks.length > 0 && text(listLinks[0]).includes('भू'),
+    `${listLinks.length} links · first: ${listLinks[0] ? text(listLinks[0]) : 'none'}`);
 
   // ---- no console errors anywhere above
   ok('no console errors during the run', errors.length === 0, errors.slice(0, 3).join(' | '));

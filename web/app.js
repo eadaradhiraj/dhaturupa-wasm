@@ -229,6 +229,9 @@ function route() {
       params.get('stack') || stack || '',
       params.get('fam') || '',
       params.get('prayoga') || '',
+      params.get('sub') || '',
+      params.get('field') || '',
+      params.get('find') || params.get('q') || '',
     );
   } else if (hash === 'search') {
     show('view-search');
@@ -255,22 +258,66 @@ function runListFilter() {
   const raw = el('list-q').value.trim();
   let rows = dhatuList.data;
   if (raw) {
-    // Exact dhātu match, compared in Devanagari: HK `dA` must normalize to
-    // `दा` first; queries that decode to nothing fall through as-is.
-    let needle = raw;
-    try {
-      needle = ok(to_devanagari(raw), 'translit').deva || raw;
-    } catch {
-      // not Devanagari or Harvard-Kyoto — keep raw (matches nothing exactly)
+    // 1. Try numeric baseindex search: "1.1", "01.0001", "1137"
+    if (/^\d+(\.\d+)?$/.test(raw)) {
+      const numMatch = rows.filter((r) => r.baseindex.includes(raw) || r.baseindex.replace(/^0+/, '').includes(raw));
+      if (numMatch.length > 0) {
+        rows = numMatch;
+        el('list-count').textContent = `${rows.length} / ${dhatuList.data.length}`;
+        el('list-links').innerHTML = '';
+        showMoreLinks(rows, raw);
+        return;
+      }
     }
-    const exact = rows.filter((r) => r.dhatu === needle);
-    if (exact.length > 0 || !/[a-z]/.test(raw)) {
-      rows = exact;
-    } else {
-      // ADDITIONS.md 3.1: an ASCII/HK query no dhātu matches exactly
-      // ('eat' decodes to एअत्) searches the English gloss instead.
+
+    // 2. Generate candidate Devanagari needles from HK / Devanagari input
+    let deva = raw;
+    try {
+      const res = ok(to_devanagari(raw), 'translit');
+      if (res && res.deva) deva = res.deva;
+    } catch {}
+
+    const needles = new Set();
+    if (deva) {
+      needles.add(deva);
+      if (deva.endsWith('्')) needles.add(deva.slice(0, -1));
+    }
+    // Vowel-length variants for HK typing:
+    // e.g. bhu -> bhU (भू), stha -> sthA (स्था), ji -> jI (जी)
+    if (/^[a-zA-Z]+$/.test(raw)) {
+      const variants = [
+        raw,
+        raw.replace(/u/g, 'U'),
+        raw.replace(/i/g, 'I'),
+        raw.replace(/a$/g, 'A'),
+        raw.replace(/r$/g, 'R'),
+        raw.replace(/R$/g, 'r'),
+      ];
+      for (const v of variants) {
+        try {
+          const res = ok(to_devanagari(v), 'translit');
+          if (res && res.deva) {
+            needles.add(res.deva);
+            if (res.deva.endsWith('्')) needles.add(res.deva.slice(0, -1));
+          }
+        } catch {}
+      }
+    }
+
+    // Try exact matches first
+    let matched = rows.filter((r) => needles.has(r.dhatu));
+    // If no exact match, try prefix / contains match on dhātu
+    if (matched.length === 0) {
+      matched = rows.filter((r) => [...needles].some((n) => n && (r.dhatu.startsWith(n) || r.dhatu.includes(n))));
+    }
+    // Fall back to English gloss if Latin text and no dhātu matches
+    if (matched.length > 0) {
+      rows = matched;
+    } else if (/[a-zA-Z]/.test(raw)) {
       const latin = raw.toLowerCase();
       rows = rows.filter((r) => (r.artha_english || '').toLowerCase().includes(latin));
+    } else {
+      rows = [];
     }
   }
 
@@ -300,9 +347,10 @@ function showMoreLinks(rows, raw) {
 
 el('list-more').onclick = () => runListFilter();
 el('list-go').onclick = runListFilter;
+el('list-q').addEventListener('input', runListFilter);
 el('list-q').addEventListener('keypress', (e) => { if (e.key === 'Enter') runListFilter(); });
 
-async function openDhatu(id, stackWanted, famWanted, prayogaWanted) {
+async function openDhatu(id, stackWanted, famWanted, prayogaWanted, subWanted, fieldWanted, findWanted) {
   baseindex = id;
   show('view-detail');
   status(`loading ${id}…`);
@@ -352,6 +400,23 @@ async function openDhatu(id, stackWanted, famWanted, prayogaWanted) {
   }
 
   renderDetailTables();
+
+  // If subanta kṛt was requested via deep link (e.g. from a form search hit),
+  // automatically find and click that kṛt link to render the declension table in #detail-subanta!
+  if (subWanted) {
+    const selector = `a[data-krt="${subWanted}"]` + (fieldWanted ? `[data-field="${fieldWanted}"]` : '');
+    const link = el('detail-krut').querySelector(selector) || el('detail-krut').querySelector(`a[data-krt="${subWanted}"]`);
+    if (link) {
+      link.click();
+    }
+  }
+
+  // If a specific form was targeted from search (e.g. ?find=व्यतीयुः or ?find=आपद्यमानेन),
+  // open the in-page Find Bar to highlight and scroll directly to it!
+  if (findWanted) {
+    el('find-q').value = findWanted;
+    openFindBar();
+  }
 }
 
 function fillSelect(select, options) {
@@ -722,9 +787,20 @@ el('detail-stack').onchange = renderDetailTables;
 
 async function runDetailSearch() {
   if (!blob) return;
-  const q = el('detail-q').value.trim();
-  if (!q) return;
-  const stacks = JSON.stringify(blob.stacks);
+  const raw = el('detail-q').value.trim();
+  if (!raw) return;
+  let q = raw;
+  try {
+    const res = ok(to_devanagari(raw), 'translit');
+    if (res && res.deva) q = res.deva;
+  } catch {}
+  const availableStacks = new Set(blob.stacks || []);
+  if (el('detail-stack')) {
+    for (const opt of el('detail-stack').options) {
+      if (opt.value) availableStacks.add(opt.value);
+    }
+  }
+  const stacks = JSON.stringify([...availableStacks]);
   const dhatu = JSON.stringify({
     family: el('detail-family').value,
     baseindex: baseindex,
@@ -736,7 +812,31 @@ async function runDetailSearch() {
   const krut = JSON.stringify(blob.krut[el('detail-family').value] || {});
   try {
     const result = ok(await search_prefixed_dhatu(kartari, karmani, krut, dhatu, stacks, q), 'prefixed');
-    el('detail-hits').innerHTML = renderHits(result.hits, 'prefixed');
+    let hits = result.hits || [];
+    if (hits.length === 0) {
+      try {
+        const subRes = ok(search_subanta_dhatu(krut, el('detail-family').value, baseindex, q), 'subanta');
+        if (subRes.hits && subRes.hits.length > 0) {
+          hits = subRes.hits;
+        }
+      } catch {}
+    }
+    el('detail-hits').innerHTML = renderHits(hits, dhatuCards(), q);
+    if (hits.length > 0) {
+      const hit = hits[0];
+      const sub = hit.kind === 'subanta' ? hit : (hit.base && hit.base.kind === 'subanta' ? hit.base : null);
+      if (sub && sub.krt) {
+        const selector = `a[data-krt="${sub.krt}"]` + (sub.field ? `[data-field="${sub.field}"]` : '');
+        const link = el('detail-krut').querySelector(selector) || el('detail-krut').querySelector(`a[data-krt="${sub.krt}"]`);
+        if (link) link.click();
+      }
+      const currentStack = el('detail-stack').value;
+      const hitStack = hit.kind === 'prefixed' ? hit.stack : '';
+      if (hitStack === currentStack) {
+        el('find-q').value = q;
+        openFindBar();
+      }
+    }
   } catch (e) {
     status(String(e));
   }
@@ -747,8 +847,20 @@ el('detail-q').addEventListener('keypress', (e) => { if (e.key === 'Enter') runD
 
 async function runFormSearch() {
   show('view-search');
-  const q = el('search-q').value.trim();
+  let q = el('search-q').value.trim();
   if (!q) return;
+  if (/[+\-\s]/.test(q)) {
+    const parts = q.split(/[+\-\s]+/).filter(Boolean);
+    const devaParts = parts.map((part) => {
+      try {
+        const res = ok(to_devanagari(part), 'translit');
+        return (res && res.deva) || part;
+      } catch {
+        return part;
+      }
+    });
+    if (devaParts.length > 0) q = devaParts.join('');
+  }
   // Clear synchronously, before the first await: test waiters (and fast
   // typists) must never observe the previous search's verdict as this
   // run's. (A stale "N hits" note once made the suite assert on one query
@@ -798,7 +910,8 @@ async function runFormSearch() {
     let hadDirectHits = false;
     for (const s of splitCandidates.slice(0, 16)) {
       if (!alive()) return;
-      const isDirect = `${s.stack}${s.base}` === q;
+      const devaQuery = (reads[0] && reads[0].text) || q;
+      const isDirect = `${s.stack}${s.base}` === devaQuery;
       if (hadDirectHits && !isDirect) {
         // Direct splits have already answered the query; skip heavy sandhi hypotheses.
         break;
@@ -908,8 +1021,12 @@ function dhatuCards() {
 // as a fresh stem (all three genders), so foreign names get paradigms too.
 async function runWordForm() {
   show('view-word');
-  const q = el('word-q').value.trim();
+  let q = el('word-q').value.trim();
   if (!q) return;
+  try {
+    const d = ok(to_devanagari(q), 'translit');
+    if (d && d.deva) q = d.deva;
+  } catch {}
   // Clear synchronously, before the first await (same stale-DOM discipline
   // as the form search): a previous verdict must never be read as this
   // run's.

@@ -151,7 +151,7 @@ test('renderHits links dhatu pages with cards', () => {
     { baseindex: '03.0010', kind: 'prefixed', stack: 'प्र',
       base: { kind: 'subanta', krt: 'शतृ', field: 'm', vibhakti: 'tftIyA', vacana: 'bahuvacanam' } },
   ], {}, 'प्रददद्भिः');
-  assert.match(prefixed, /href="#dhatu\/03\.0010\/%E0%A4%AA%E0%A5%8D%E0%A4%B0"/);
+  assert.match(prefixed, /href="#dhatu\/03\.0010\/%E0%A4%AA%E0%A5%8D%E0%A4%B0\?sub=%E0%A4%B6%E0%A4%A4%E0%A5%83&field=m&find=%E0%A4%AA%E0%A5%8D%E0%A4%B0%E0%A4%A6%E0%A4%A6%E0%A4%A6%E0%A5%8D%E0%A4%AD%E0%A4%BF%E0%A4%83"/);
   assert.match(prefixed, /prefixed via/);
 
   // Deep-link params: family and prayoga carry into the hash query
@@ -161,7 +161,7 @@ test('renderHits links dhatu pages with cards', () => {
       base: { kind: 'ting', family: 'nich', prayoga: 'karmani', lakara: 'alat', pos: 0 },
     },
   ], {}, 'निर्वास्यते');
-  assert.match(deepLinked, /href="#dhatu\/01\.1160\/%E0%A4%A8%E0%A4%BF%E0%A4%B8%E0%A5%8D\?fam=nich&prayoga=karmani"/);
+  assert.match(deepLinked, /href="#dhatu\/01\.1160\/%E0%A4%A8%E0%A4%BF%E0%A4%B8%E0%A5%8D\?fam=nich&prayoga=karmani&find=%E0%A4%A8%E0%A4%BF%E0%A4%B0%E0%A5%8D%E0%A4%B5%E0%A4%BE%E0%A4%B8%E0%A5%8D%E0%A4%AF%E0%A4%A4%E0%A5%87"/);
 });
 
 test('renderMeta labels in English', () => {
