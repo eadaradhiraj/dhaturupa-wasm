@@ -910,3 +910,202 @@ fn subanta_analyze_compound_joint_pin() {
         "caturTI.eka reads back to the joint word"
     );
 }
+
+#[test]
+fn test_namul_reduplication_candidates() {
+    let payload = ok(&wasm::query_candidates("वाहंवाहम्"));
+    let readings = payload["readings"].as_array().expect("array");
+    assert!(
+        readings.iter().any(|r| r["text"] == "वाहम्"),
+        "वाहंवाहम् unrolls to वाहम्"
+    );
+
+    let payload = ok(&wasm::query_candidates("स्मारं स्मारम्"));
+    let readings = payload["readings"].as_array().expect("array");
+    assert!(
+        readings.iter().any(|r| r["text"] == "स्मारम्"),
+        "स्मारं स्मारम् unrolls to स्मारम्"
+    );
+
+    let payload = ok(&wasm::query_candidates("vAhaMvAham"));
+    let readings = payload["readings"].as_array().expect("array");
+    assert!(
+        readings.iter().any(|r| r["text"] == "वाहम्"),
+        "vAhaMvAham HK unrolls to वाहम्"
+    );
+}
+
+#[test]
+fn test_durvizaham_split_and_verify() {
+    let _guard = CACHE_GUARD.lock().expect("guard");
+    let shard = serde_json::to_string(&serde_json::json!({
+        "v": 1,
+        "forms": {
+            "सहम्": [["01.0988", "k", "shuddha", "अच्", 0, "n"]],
+        },
+    }))
+    .expect("json");
+    ok(&wasm::index_load_key("b94", &shard));
+    ok(&wasm::split_init(r#"["दुर् + वि"]"#));
+
+    let splits: serde_json::Value =
+        serde_json::from_str(&wasm::split_query("दुर्विषहम्", 256)).expect("parses");
+    let dur_split = splits["splits"]
+        .as_array()
+        .expect("splits")
+        .iter()
+        .find(|s| s["base"] == "सहम्" && s["stack"] == "दुर् + वि")
+        .expect("दुर्विषहम् split proposed with दुर् + वि and सहम्")
+        .clone();
+
+    let hits: serde_json::Value = serde_json::from_str(&wasm::verify_split(
+        "दुर्विषहम्",
+        dur_split["stack"].as_str().expect("stack"),
+        dur_split["base"].as_str().expect("base"),
+    ))
+    .expect("parses");
+    assert!(
+        hits["hits"]
+            .as_array()
+            .expect("hits")
+            .iter()
+            .any(|h| h["baseindex"] == "01.0988"),
+        "दुर्विषहम् resolves to 01.0988 under satva"
+    );
+    ok(&wasm::index_drop_family("b94"));
+}
+
+#[test]
+fn test_manga_yoga_sthah_candidate() {
+    let candidates = wasm::query_candidates("स्थाः");
+    let val: serde_json::Value = serde_json::from_str(&candidates).expect("json");
+    assert!(val["ok"].as_bool().unwrap_or(false));
+    let texts: Vec<&str> = val["readings"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|r| r["text"].as_str().unwrap())
+        .collect();
+    assert!(texts.contains(&"अस्थाः"), "proposes asthāḥ for sthāḥ");
+}
+
+#[test]
+fn test_verify_vyaramsit_aorist() {
+    let _guard = CACHE_GUARD.lock().expect("guard");
+    let shard = serde_json::to_string(&serde_json::json!({
+        "v": 1,
+        "forms": {
+            "अरंस्त": [["01.0989", "t", "shuddha", "kartari", "alung", 0]],
+        },
+    }))
+    .expect("json");
+    ok(&wasm::index_load_key("b236", &shard));
+    let hits: serde_json::Value =
+        serde_json::from_str(&wasm::verify_split("व्यरंसीत्", "वि", "अरंस्त")).expect("json");
+    assert_eq!(hits["total"], serde_json::json!(1));
+    assert_eq!(hits["hits"][0]["baseindex"], serde_json::json!("01.0989"));
+    ok(&wasm::index_drop_family("b236"));
+}
+
+#[test]
+fn test_verify_adhyaruham_chandasi() {
+    let _guard = CACHE_GUARD.lock().expect("guard");
+    let shard = serde_json::to_string(&serde_json::json!({
+        "v": 1,
+        "forms": {
+            "अरुक्षम्": [["01.0995", "t", "shuddha", "kartari", "plung", 6]],
+        },
+    }))
+    .expect("json");
+    ok(&wasm::index_load_key("b118", &shard));
+    let hits: serde_json::Value =
+        serde_json::from_str(&wasm::verify_split("अध्यारुहम्", "अधि + आ", "अरुक्षम्")).expect("json");
+    assert_eq!(hits["total"], serde_json::json!(1));
+    assert_eq!(hits["hits"][0]["baseindex"], serde_json::json!("01.0995"));
+    ok(&wasm::index_drop_family("b118"));
+}
+
+#[test]
+fn test_hk_lrt_and_lrg_candidates() {
+    let val = ok(&wasm::query_candidates("lRT"));
+    let deva: Vec<&str> = val["deva"]
+        .as_array()
+        .expect("deva")
+        .iter()
+        .map(|v| v.as_str().expect("str"))
+        .collect();
+    assert!(deva.contains(&"ऌट्"), "keeps vocalic lR: {deva:?}");
+    assert!(deva.contains(&"लृट्"), "proposes लृट् for HK lRT: {deva:?}");
+
+    let val_lng = ok(&wasm::query_candidates("lRG"));
+    let deva_lng: Vec<&str> = val_lng["deva"]
+        .as_array()
+        .expect("deva")
+        .iter()
+        .map(|v| v.as_str().expect("str"))
+        .collect();
+    assert!(
+        deva_lng.contains(&"लृङ्"),
+        "proposes लृङ् for HK lRG: {deva_lng:?}"
+    );
+}
+
+#[test]
+fn test_compositional_multi_upasarga_samupajagmuh_and_api() {
+    let _guard = CACHE_GUARD.lock().expect("guard");
+    ok(&wasm::split_init(r#"["सम्", "उप", "आ", "अपि"]"#));
+
+    let sam_splits: serde_json::Value =
+        serde_json::from_str(&wasm::split_query("samupAjagmuH", 256)).expect("parses");
+    let arr = sam_splits["splits"].as_array().expect("splits");
+    assert!(
+        arr.iter()
+            .any(|s| s["stack"] == "सम् + उप + आ" && s["base"] == "जग्मुः"),
+        "compositional peel finds सम् + उप + आ + जग्मुः even when only singles are seeded: {arr:?}"
+    );
+
+    let api_splits: serde_json::Value =
+        serde_json::from_str(&wasm::split_query("अपिदधुः", 256)).expect("parses");
+    assert!(
+        api_splits["splits"]
+            .as_array()
+            .expect("splits")
+            .iter()
+            .any(|s| s["stack"] == "अपि" && s["base"] == "दधुः"),
+        "finds अपि + दधुः"
+    );
+}
+
+#[test]
+fn test_split_and_verify_viramatat() {
+    let _guard = CACHE_GUARD.lock().expect("guard");
+    ok(&wasm::split_init(r#"["वि"]"#));
+    let splits: serde_json::Value =
+        serde_json::from_str(&wasm::split_query("विरमतात्", 256)).expect("parses");
+    let arr = splits["splits"].as_array().expect("splits");
+    assert!(
+        arr.iter()
+            .any(|s| s["stack"] == "वि" && s["base"] == "रमताम्"),
+        "proposes रमताम् counterpart for विरमतात्: {arr:?}"
+    );
+
+    let shard = serde_json::to_string(&serde_json::json!({
+        "v": 1,
+        "forms": {
+            "रमताम्": [["01.0989", "t", "shuddha", "kartari", "alot", 0]],
+        },
+    }))
+    .expect("json");
+    ok(&wasm::index_load_key("b157", &shard));
+    let hits: serde_json::Value =
+        serde_json::from_str(&wasm::verify_split("विरमतात्", "वि", "रमताम्")).expect("json");
+    assert!(
+        hits["hits"]
+            .as_array()
+            .expect("hits")
+            .iter()
+            .any(|h| h["baseindex"] == "01.0989" && h["kind"] == "prefixed"),
+        "विरमतात् verifies to 01.0989 via derive_prefixed_ting"
+    );
+    ok(&wasm::index_drop_family("b157"));
+}

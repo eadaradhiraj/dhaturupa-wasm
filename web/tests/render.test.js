@@ -162,6 +162,15 @@ test('renderHits links dhatu pages with cards', () => {
     },
   ], {}, 'निर्वास्यते');
   assert.match(deepLinked, /href="#dhatu\/01\.1160\/%E0%A4%A8%E0%A4%BF%E0%A4%B8%E0%A5%8D\?fam=nich&prayoga=karmani&find=%E0%A4%A8%E0%A4%BF%E0%A4%B0%E0%A5%8D%E0%A4%B5%E0%A4%BE%E0%A4%B8%E0%A5%8D%E0%A4%AF%E0%A4%A4%E0%A5%87"/);
+
+  // Kṛt deep-link carries krt, field, and find query
+  const krtLinked = renderHits([
+    {
+      baseindex: '02.0040', kind: 'prefixed', stack: 'उप',
+      base: { kind: 'krt', krt: 'क्वसु', row: 0, field: 'f', family: 'shuddha' },
+    },
+  ], {}, 'उपेयुषी');
+  assert.match(krtLinked, /href="#dhatu\/02\.0040\/%E0%A4%89%E0%A4%AA\?krt=%E0%A4%95%E0%A5%8D%E0%A4%B5%E0%A4%B8%E0%A5%81&field=f&find=%E0%A4%89%E0%A4%AA%E0%A5%87%E0%A4%AF%E0%A5%81%E0%A4%B7%E0%A5%80"/);
 });
 
 test('renderMeta labels in English', () => {

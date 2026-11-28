@@ -301,6 +301,16 @@ pub fn join(left: &str, right: &str) -> Vec<String> {
         return vec![concat(&replace_final(left, d_final_map(ri)), right)];
     }
     if lf == b's' {
+        // as-final gatis (tiras, puras, namas): as -> o before voiced consonants (haśi ca 6.1.114)
+        if let Some(stripped) = left.strip_suffix("as") {
+            if is_voiced_stop_nasal(ri) || matches!(ri, b'y' | b'r' | b'l' | b'v' | b'h') {
+                let o_stem = format!("{stripped}o");
+                return vec![concat(&o_stem, right)];
+            }
+            if matches!(ri, b'k' | b'K' | b'p' | b'P') && (left == "puras" || left == "namas") {
+                return vec![concat(left, right)];
+            }
+        }
         // Rule 5: s-final.
         if is_vowel_byte(ri) {
             return vec![concat(&replace_final(left, b'r'), right)];

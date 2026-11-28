@@ -533,12 +533,16 @@ export function renderHits(hits, meta, form) {
     const fam = hitFamily(hit);
     const prayoga = hitPrayoga(hit);
     const sub = hit.kind === 'subanta' ? hit : (hit.base && hit.base.kind === 'subanta' ? hit.base : null);
+    const krtHit = hit.kind === 'krt' ? hit : (hit.base && hit.base.kind === 'krt' ? hit.base : null);
     const q = [];
     if (fam) q.push(`fam=${encodeURIComponent(fam)}`);
     if (prayoga) q.push(`prayoga=${encodeURIComponent(prayoga)}`);
     if (sub && sub.krt) {
       q.push(`sub=${encodeURIComponent(sub.krt)}`);
       if (sub.field) q.push(`field=${encodeURIComponent(sub.field)}`);
+    } else if (krtHit && krtHit.krt) {
+      q.push(`krt=${encodeURIComponent(krtHit.krt)}`);
+      if (krtHit.field) q.push(`field=${encodeURIComponent(krtHit.field)}`);
     }
     if (form) q.push(`find=${encodeURIComponent(form)}`);
     return q.length > 0 ? `${path}?${q.join('&')}` : path;

@@ -117,6 +117,75 @@ pub fn build_surface_map(stacks: &[String]) -> HashMap<String, Vec<SurfaceEntry>
 /// (surface preserved it). `is_base` prunes to attested base forms. The
 /// caller MUST verify each candidate by exact forward regeneration with
 /// the true per-dhatu [`GenCtx`].
+/// Maximum number of upasarga hops peeled compositionally when a multi-prefix
+/// stack is not explicitly pre-registered in `map`.
+const MAX_PEEL_DEPTH: usize = 3;
+
+/// Extract candidate bases for one prefix boundary match `query[..k]`.
+fn probe_bases(probe: &str, rest: &str) -> Vec<String> {
+    let init = probe.chars().next().unwrap_or('\0');
+    let mut bases = vec![format!("{init}{rest}"), format!("{probe}{rest}")];
+    match init {
+        'A' => bases.push(format!("a{rest}")),
+        'I' => bases.push(format!("i{rest}")),
+        'U' => bases.push(format!("u{rest}")),
+        _ => {}
+    }
+    bases
+}
+
+/// Iteratively peel single-upasarga heads up to [`MAX_PEEL_DEPTH`] so unlisted
+/// multi-prefix stacks (e.g. `sam;upa;A` on `samupAjagmuH`) resolve cleanly.
+fn peel_compositional<S: ::std::hash::BuildHasher>(
+    seed_prefix: String,
+    seed_base: String,
+    map: &HashMap<String, Vec<SurfaceEntry>, S>,
+    is_base: &dyn Fn(&str) -> bool,
+    seen: &mut HashSet<(String, String)>,
+    out: &mut Vec<(String, String)>,
+) {
+    let mut seen_states: HashSet<(String, String)> = HashSet::new();
+    let mut queue = vec![(seed_prefix, seed_base, 2usize)];
+    while let Some((prefix, cur, depth)) = queue.pop() {
+        for k in 1..=cur.len() {
+            if !cur.is_char_boundary(k) {
+                continue;
+            }
+            let Some(entries) = map.get(&cur[..k]) else {
+                continue;
+            };
+            let rest = &cur[k..];
+            if rest.is_empty() {
+                continue;
+            }
+            for entry in entries {
+                if entry.stack.contains(';') {
+                    continue;
+                }
+                let next_stack = format!("{prefix};{}", entry.stack);
+                for next_base in probe_bases(&entry.probe, rest) {
+                    if next_base.is_empty() {
+                        continue;
+                    }
+                    if is_base(&next_base) {
+                        let key = (next_stack.clone(), next_base.clone());
+                        if seen.insert(key.clone()) {
+                            out.push(key);
+                        }
+                    }
+                    if depth < MAX_PEEL_DEPTH
+                        && entry.probe.len() == 1
+                        && next_base.len() >= 3
+                        && seen_states.insert((next_stack.clone(), next_base.clone()))
+                    {
+                        queue.push((next_stack.clone(), next_base, depth + 1));
+                    }
+                }
+            }
+        }
+    }
+}
+
 #[must_use]
 pub fn split_candidates<S: ::std::hash::BuildHasher>(
     form: &str,
@@ -125,6 +194,7 @@ pub fn split_candidates<S: ::std::hash::BuildHasher>(
 ) -> Vec<(String, String)> {
     let mut out: Vec<(String, String)> = Vec::new();
     let mut seen: HashSet<(String, String)> = HashSet::new();
+    let mut seen_states: HashSet<(String, String)> = HashSet::new();
     let mut variants: Vec<String> = vec![form.to_string()];
     for (i, b) in form.bytes().enumerate() {
         if b == b'R' {
@@ -132,6 +202,18 @@ pub fn split_candidates<S: ::std::hash::BuildHasher>(
             v[i] = b'n';
             if let Ok(s) = String::from_utf8(v) {
                 variants.push(s);
+            }
+        }
+    }
+    // Reverse consonant/nasal assimilation after ud (e.g. unnIya -> udnIya, ullasati -> udlasati)
+    for (from, to) in [("nn", "dn"), ("ll", "dl"), ("cc", "dc"), ("jj", "dj")] {
+        if let Some(pos) = form.find(from) {
+            let mut v = form.as_bytes().to_vec();
+            v[pos] = to.as_bytes()[0];
+            if let Ok(s) = String::from_utf8(v) {
+                if !variants.contains(&s) {
+                    variants.push(s);
+                }
             }
         }
     }
@@ -145,15 +227,29 @@ pub fn split_candidates<S: ::std::hash::BuildHasher>(
             };
             let rest = &query[k..];
             for entry in entries {
-                let mut first = entry.probe.chars();
-                let init = first.next().unwrap_or('\0');
-                for base in [format!("{init}{rest}"), format!("{}{rest}", entry.probe)] {
-                    if base.is_empty() || !is_base(&base) {
+                for base in probe_bases(&entry.probe, rest) {
+                    if base.is_empty() {
                         continue;
                     }
-                    let key = (entry.stack.clone(), base);
-                    if seen.insert(key.clone()) {
-                        out.push(key);
+                    if is_base(&base) {
+                        let key = (entry.stack.clone(), base.clone());
+                        if seen.insert(key.clone()) {
+                            out.push(key);
+                        }
+                    }
+                    if !entry.stack.contains(';')
+                        && entry.probe.len() == 1
+                        && base.len() >= 3
+                        && seen_states.insert((entry.stack.clone(), base.clone()))
+                    {
+                        peel_compositional(
+                            entry.stack.clone(),
+                            base.clone(),
+                            map,
+                            is_base,
+                            &mut seen,
+                            &mut out,
+                        );
                     }
                 }
             }
@@ -172,8 +268,11 @@ pub fn split_candidates<S: ::std::hash::BuildHasher>(
             (false, true) => 1,
             _ => 2,
         };
+        let depth_a = s_a.split(';').count();
+        let depth_b = s_b.split(';').count();
         rank_a
             .cmp(&rank_b)
+            .then_with(|| depth_a.cmp(&depth_b))
             .then_with(|| s_a.cmp(s_b))
             .then_with(|| b_a.cmp(b_b))
     });
@@ -279,6 +378,8 @@ pub fn pada_counterparts(slp: &str) -> Vec<String> {
         add(stem, &["tam"]);
     } else if let Some(stem) = slp.strip_suffix("ATAm") {
         add(stem, &["tam"]);
+    } else if let Some(stem) = slp.strip_suffix("tAt") {
+        add(stem, &["tAm", "tu", "hi", "a"]);
     }
 
     // 3. lang (imperfect)
@@ -333,6 +434,29 @@ pub fn pada_counterparts(slp: &str) -> Vec<String> {
         add(stem, &["eya"]);
     } else if let Some(stem) = slp.strip_suffix("eya") {
         add(stem, &["eyam"]);
+    }
+
+    // 5. lung (aorist) and ārṣa/chandasi alternations
+    if let Some(stem) = slp.strip_suffix("sIt") {
+        add(stem, &["sta", "ata", "ta", "izwa"]);
+    } else if let Some(stem) = slp.strip_suffix("sta") {
+        add(stem, &["sIt", "at"]);
+    } else if let Some(stem) = slp.strip_suffix("izwa") {
+        add(stem, &["sIt", "It"]);
+    } else if let Some(stem) = slp.strip_suffix("suH") {
+        add(stem, &["sata", "izata", "ata"]);
+    } else if let Some(stem) = slp.strip_suffix("sata") {
+        add(stem, &["suH"]);
+    } else if let Some(stem) = slp.strip_suffix("izata") {
+        add(stem, &["suH"]);
+    } else if let Some(stem) = slp.strip_suffix("si") {
+        add(stem, &["sam"]);
+    } else if let Some(stem) = slp.strip_suffix("sam") {
+        add(stem, &["si", "izi"]);
+    } else if let Some(stem) = slp.strip_suffix("uham") {
+        add(stem, &["ukzam", "oham"]);
+    } else if let Some(stem) = slp.strip_suffix("uhat") {
+        add(stem, &["ukzat", "ohat"]);
     }
 
     out

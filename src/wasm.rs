@@ -57,12 +57,103 @@ fn err_envelope(message: &str) -> String {
 /// Devanagari as-is; ASCII must be Harvard-Kyoto (raw SLP1 never surfaces —
 /// the engine core stays SLP1-only internally, invisible to the portal).
 fn candidates_with_schemes(query: &str) -> Vec<(String, &'static str)> {
-    if contains_deva(query) {
-        return vec![(query.to_string(), "Devanagari")];
-    }
     let mut out = Vec::new();
-    if let Some(decoded) = hk_to_slp1(query).and_then(|slp| slp1_to_deva(&slp)) {
-        out.push((decoded, "Harvard-Kyoto"));
+    let clean_query: String = query
+        .chars()
+        .filter(|c| !c.is_whitespace() && *c != '-')
+        .collect();
+    if contains_deva(query) {
+        out.push((query.to_string(), "Devanagari"));
+        if clean_query != query && contains_deva(&clean_query) {
+            out.push((clean_query.clone(), "Devanagari"));
+        }
+        if let Some(slp) = deva_to_slp1(&clean_query) {
+            if let Some(unrolled_slp) = crate::slp1::unroll_namul(&slp) {
+                if let Some(unrolled_deva) = slp1_to_deva(&unrolled_slp) {
+                    if !out.iter().any(|(s, _)| s == &unrolled_deva) {
+                        out.push((unrolled_deva, "Devanagari (णमुल्)"));
+                    }
+                }
+            }
+            // Under Panini 6.4.74 (na mAGyoge), aorist/imperfect verbal forms joined with
+            // prohibitive mA drop the aDAgama (e.g. mA sthAH -> sthAH, mA gamaH -> gamaH).
+            // Propose the canonical aDAgama form (asthAH, agamaH) for secondary endings.
+            let is_injunctive_ending = slp.ends_with("AH")
+                || slp.ends_with("sIt")
+                || slp.ends_with("sIH")
+                || slp.ends_with('t')
+                || slp.ends_with("an")
+                || slp.ends_with("am")
+                || slp.ends_with("TAH")
+                || slp.ends_with("sta")
+                || slp.ends_with("izwa");
+            let not_present = !slp.ends_with("ti")
+                && !slp.ends_with("te")
+                && !slp.ends_with("si")
+                && !slp.ends_with("se")
+                && !slp.ends_with("mi")
+                && !slp.ends_with("nti");
+            if !slp.starts_with(['a', 'A', 'i', 'I', 'u', 'U', 'q', 'Q', 'e', 'E', 'o', 'O'])
+                && is_injunctive_ending
+                && not_present
+            {
+                let a_slp = format!("a{slp}");
+                if let Some(a_deva) = slp1_to_deva(&a_slp) {
+                    if !out.iter().any(|(s, _)| s == &a_deva) {
+                        out.push((a_deva, "Devanagari (माङ्योगे / अडागम)"));
+                    }
+                }
+            }
+        }
+        return out;
+    }
+    if let Some(slp) = hk_to_slp1(&clean_query) {
+        if let Some(decoded) = slp1_to_deva(&slp) {
+            out.push((decoded, "Harvard-Kyoto"));
+        }
+        // In HK, `lR` decodes to vocalic `ऌ` (`x`); also propose `ल् + ऋ` (`lf`)
+        // so queries like `lRT` (`लृट्`) and `lRG` (`लृङ्`) match alongside `ऌ`.
+        if slp.contains(['x', 'X']) {
+            let lf_slp = slp.replace('x', "lf").replace('X', "lF");
+            if let Some(lf_deva) = slp1_to_deva(&lf_slp) {
+                if !out.iter().any(|(s, _)| s == &lf_deva) {
+                    out.push((lf_deva, "Harvard-Kyoto (लृ)"));
+                }
+            }
+        }
+        if let Some(unrolled_slp) = crate::slp1::unroll_namul(&slp) {
+            if let Some(unrolled_deva) = slp1_to_deva(&unrolled_slp) {
+                if !out.iter().any(|(s, _)| s == &unrolled_deva) {
+                    out.push((unrolled_deva, "Harvard-Kyoto (णमुल्)"));
+                }
+            }
+        }
+        let is_injunctive_ending = slp.ends_with("AH")
+            || slp.ends_with("sIt")
+            || slp.ends_with("sIH")
+            || slp.ends_with('t')
+            || slp.ends_with("an")
+            || slp.ends_with("am")
+            || slp.ends_with("TAH")
+            || slp.ends_with("sta")
+            || slp.ends_with("izwa");
+        let not_present = !slp.ends_with("ti")
+            && !slp.ends_with("te")
+            && !slp.ends_with("si")
+            && !slp.ends_with("se")
+            && !slp.ends_with("mi")
+            && !slp.ends_with("nti");
+        if !slp.starts_with(['a', 'A', 'i', 'I', 'u', 'U', 'q', 'Q', 'e', 'E', 'o', 'O'])
+            && is_injunctive_ending
+            && not_present
+        {
+            let a_slp = format!("a{slp}");
+            if let Some(a_deva) = slp1_to_deva(&a_slp) {
+                if !out.iter().any(|(s, _)| s == &a_deva) {
+                    out.push((a_deva, "Harvard-Kyoto (माङ्योगे / अडागम)"));
+                }
+            }
+        }
     }
     out
 }
@@ -990,6 +1081,16 @@ pub fn split_query(query: &str, shards: u32) -> String {
                     cand_slps.push(cp);
                 }
             }
+            // All base shards store lyaP (absolutives) pre-prefixed with pra- (e.g. praRIya, prAsya, praDAya).
+            // When base ends in 'ya', also propose the baked 'pra' counterpart so the shard containing the lyaP entry is loaded.
+            if base_slp.ends_with("ya") {
+                let ctx = crate::engine::upasarga::GenCtx::default();
+                for pra_cand in crate::engine::upasarga::generate_prefixed("pra", &base_slp, ctx) {
+                    if !cand_slps.contains(&pra_cand) {
+                        cand_slps.push(pra_cand);
+                    }
+                }
+            }
             for cand in cand_slps {
                 let (Some(stack), Some(base)) = (
                     display_stack(&stack_slp),
@@ -1073,7 +1174,52 @@ pub fn verify_split(query: &str, stack: &str, base: &str) -> String {
                 yangluk: category.starts_with("yangluk"),
                 ..crate::engine::upasarga::GenCtx::default()
             };
-            if generate_prefixed(&stack_slp, &base_slp, ctx).contains(&query_slp) {
+            let mut cand_bases = vec![base_slp.clone()];
+            if matches!(&posting.loc, LocKind::Krt { krt, .. } if krt == "ल्यप्") {
+                let stripped = crate::prefix_krut::strip_baked_stack(&base_slp);
+                for v in crate::engine::upasarga::stem_unvoiced_variants(stripped) {
+                    if !cand_bases.contains(&v) {
+                        cand_bases.push(v);
+                    }
+                }
+            }
+            if base_slp.ends_with("ukzam") {
+                let v = base_slp.replace("ukzam", "uham");
+                if !cand_bases.contains(&v) {
+                    cand_bases.push(v);
+                }
+            } else if base_slp.ends_with("ukzat") {
+                let v = base_slp.replace("ukzat", "uhat");
+                if !cand_bases.contains(&v) {
+                    cand_bases.push(v);
+                }
+            }
+            let query_unrolled = crate::slp1::unroll_namul(&query_slp);
+            let mut matched = false;
+            for b in &cand_bases {
+                let gen = generate_prefixed(&stack_slp, b, ctx);
+                if gen.contains(&query_slp)
+                    || query_unrolled.as_ref().is_some_and(|u| gen.contains(u))
+                {
+                    matched = true;
+                    break;
+                }
+                // Under triggering upasargas (satva), an initial or internal s may voice to z (ṣ)
+                // (e.g. dur + vi + saham -> durvizaham, 8.3.67 supisahaH).
+                let z_ctx = crate::engine::upasarga::GenCtx {
+                    z_initial: true,
+                    s_voice: true,
+                    ..ctx
+                };
+                let z_gen = generate_prefixed(&stack_slp, b, z_ctx);
+                if z_gen.contains(&query_slp)
+                    || query_unrolled.as_ref().is_some_and(|u| z_gen.contains(u))
+                {
+                    matched = true;
+                    break;
+                }
+            }
+            if matched {
                 hits.push(Posting {
                     baseindex,
                     loc: LocKind::Prefixed {

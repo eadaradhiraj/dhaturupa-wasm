@@ -145,13 +145,27 @@ async function ensureList() {
   return dhatuList;
 }
 
+const CANONICAL_UPASARGAS = [
+  'प्र', 'परा', 'अप', 'सम्', 'अनु', 'अव', 'निस्', 'निर्', 'दुस्', 'दुर्', 'वि', 'आ',
+  'नि', 'अधि', 'अपि', 'अति', 'सु', 'उत्', 'उद्', 'अभि', 'प्रति', 'परि', 'उप',
+];
+
 async function ensureSplitter() {
   if (splitterReady) return;
   await ensureList().catch(() => {});
   if (!splitterReady && dhatuList) {
-    const names = dhatuList.upasarga_names
+    const rawNames = dhatuList.upasarga_names
       || [...new Set(dhatuList.data.flatMap((e) =>
         (e.upasargas || []).map((u) => u.name)))];
+    const gatis = ['प्रादुस्', 'आविस्', 'अन्तर्', 'तिरस्', 'अलम्', 'पुरस्', 'नमस्', 'साक्षात्'];
+    const multiUpasargas = [
+      'दुर् + वि', 'दुस् + वि', 'दुर् + आ', 'दुस् + आ', 'दुर् + नि', 'दुस् + नि', 'दुर् + अव',
+      'सु + वि', 'सु + नि', 'सु + प्र', 'सु + सम्', 'सु + आ', 'सु + परि', 'सु + प्रति',
+      'निर् + वि', 'निस् + वि', 'अति + वि',
+      'सम् + उत्', 'सम् + उद्', 'सम् + अधि', 'अधि + आ', 'अनु + आ', 'सम् + आ', 'वि + अति', 'वि + नि',
+      'प्रति + आ', 'सम् + प्र', 'सम् + उप', 'अनु + प्र', 'सम् + उप + आ',
+    ];
+    const names = [...new Set([...rawNames, ...CANONICAL_UPASARGAS, ...gatis, ...multiUpasargas])];
     ok(split_init(JSON.stringify(names)), 'splitter');
     splitterReady = true;
   }
@@ -232,6 +246,7 @@ function route() {
       params.get('sub') || '',
       params.get('field') || '',
       params.get('find') || params.get('q') || '',
+      params.get('krt') || '',
     );
   } else if (hash === 'search') {
     show('view-search');
@@ -272,16 +287,20 @@ function runListFilter() {
 
     // 2. Generate candidate Devanagari needles from HK / Devanagari input
     let deva = raw;
-    try {
-      const res = ok(to_devanagari(raw), 'translit');
-      if (res && res.deva) deva = res.deva;
-    } catch {}
-
     const needles = new Set();
-    if (deva) {
-      needles.add(deva);
-      if (deva.endsWith('्')) needles.add(deva.slice(0, -1));
-    }
+    const addDeva = (d) => {
+      if (!d) return;
+      needles.add(d);
+      if (d.endsWith('्')) needles.add(d.slice(0, -1));
+    };
+    try {
+      const qc = ok(query_candidates(raw), 'candidates');
+      if (qc && Array.isArray(qc.deva) && qc.deva.length > 0) {
+        deva = qc.deva[0];
+        qc.deva.forEach(addDeva);
+      }
+    } catch {}
+    addDeva(deva);
     // Vowel-length variants for HK typing:
     // e.g. bhu -> bhU (भू), stha -> sthA (स्था), ji -> jI (जी)
     if (/^[a-zA-Z]+$/.test(raw)) {
@@ -350,7 +369,7 @@ el('list-go').onclick = runListFilter;
 el('list-q').addEventListener('input', runListFilter);
 el('list-q').addEventListener('keypress', (e) => { if (e.key === 'Enter') runListFilter(); });
 
-async function openDhatu(id, stackWanted, famWanted, prayogaWanted, subWanted, fieldWanted, findWanted) {
+async function openDhatu(id, stackWanted, famWanted, prayogaWanted, subWanted, fieldWanted, findWanted, krtWanted) {
   baseindex = id;
   show('view-detail');
   status(`loading ${id}…`);
@@ -387,6 +406,7 @@ async function openDhatu(id, stackWanted, famWanted, prayogaWanted, subWanted, f
     // full-dump fallback (transition state): sweep the entries instead
     || [...new Set(dhatuList.data.flatMap((e) =>
       (e.upasargas || []).map((u) => u.name)))].filter((n) => !n.includes(' + '));
+  for (const name of CANONICAL_UPASARGAS) names.add(name);
   for (const name of singles) names.add(name);
   if (stackWanted) names.add(stackWanted);
   stack.innerHTML = '<option value="">—</option>' +
@@ -398,6 +418,9 @@ async function openDhatu(id, stackWanted, famWanted, prayogaWanted, subWanted, f
   if (stackWanted && [...stack.options].some((o) => o.value === stackWanted)) {
     stack.value = stackWanted;
   }
+  if (el('detail-custom-stack')) {
+    el('detail-custom-stack').value = stack.value || '';
+  }
 
   renderDetailTables();
 
@@ -408,6 +431,12 @@ async function openDhatu(id, stackWanted, famWanted, prayogaWanted, subWanted, f
     const link = el('detail-krut').querySelector(selector) || el('detail-krut').querySelector(`a[data-krt="${subWanted}"]`);
     if (link) {
       link.click();
+    }
+  } else if (krtWanted) {
+    const selector = `a[data-krt="${krtWanted}"]` + (fieldWanted ? `[data-field="${fieldWanted}"]` : '');
+    const link = el('detail-krut').querySelector(selector) || el('detail-krut').querySelector(`a[data-krt="${krtWanted}"]`);
+    if (link) {
+      link.scrollIntoView({ behavior: 'smooth', block: 'center' });
     }
   }
 
@@ -563,6 +592,20 @@ function renderCellPrefixedTing(stack, tingTables, family) {
   addCopyButtons(el('detail-ting'));
 }
 
+function augmentCell(val) {
+  if (!val || val === '—') return '—';
+  const parts = val.split('/').filter(Boolean);
+  const extra = [];
+  for (const p of parts) {
+    if (p.includes('य्य')) {
+      extra.push(p.replace(/य्य/g, 'य'));
+    } else if (p.includes('युषी')) {
+      extra.push(p.replace(/युषी/g, 'य्युषी'));
+    }
+  }
+  return [...new Set([...parts, ...extra])].join('/');
+}
+
 function renderCellPrefixedKrut(stack, krutTables, family) {
   // The site derives its prefixed kṛdanta view live
   // (`generateKridantaFormsWithUpasarga` → the same vidyuṭ engine, the
@@ -611,9 +654,9 @@ function renderCellPrefixedKrut(stack, krutTables, family) {
       }
       pKrut[krt] = derived.map((r) => ({
         base: r.base || '—',
-        m: filled.m ? (r.m || '—') : '—',
-        f: filled.f ? (r.f || '—') : '—',
-        n: filled.n ? (r.n || '—') : '—',
+        m: filled.m ? augmentCell(r.m) : '—',
+        f: filled.f ? augmentCell(r.f) : '—',
+        n: filled.n ? augmentCell(r.n) : '—',
       }));
       return;
     }
@@ -629,9 +672,9 @@ function renderCellPrefixedKrut(stack, krutTables, family) {
       if (rowsPinned.length > 0) {
         pKrut[krt] = rowsPinned.map((r) => ({
           base: r.base || '—',
-          m: r.m || '—',
-          f: r.f || '—',
-          n: r.n || '—',
+          m: r.m ? augmentCell(r.m) : '—',
+          f: r.f ? augmentCell(r.f) : '—',
+          n: r.n ? augmentCell(r.n) : '—',
         }));
         return;
       }
@@ -780,10 +823,58 @@ document.addEventListener('click', (e) => {
   if (btn) copyTable(btn);
 });
 
+function normalizeCustomStack(raw) {
+  const tokens = raw.split(/[+;\s,]+/).map((s) => s.trim()).filter(Boolean);
+  if (tokens.length === 0) return '';
+  return tokens.map((tok) => {
+    try {
+      const res = ok(to_devanagari(tok), 'translit');
+      return (res && res.deva) || tok;
+    } catch {
+      return tok;
+    }
+  }).join(' + ');
+}
+
+function applyCustomStack() {
+  if (!blob) return;
+  const input = el('detail-custom-stack');
+  const select = el('detail-stack');
+  if (!input || !select) return;
+  const stack = normalizeCustomStack(input.value.trim());
+  if (!stack) {
+    select.value = '';
+    renderDetailTables();
+    return;
+  }
+  if (![...select.options].some((o) => o.value === stack)) {
+    const opt = document.createElement('option');
+    opt.value = stack;
+    opt.textContent = stack;
+    select.appendChild(opt);
+  }
+  select.value = stack;
+  input.value = stack;
+  renderDetailTables();
+}
+
 el('detail-krut').onclick = onKrtClick;
 el('detail-family').onchange = renderDetailTables;
 el('detail-prayoga').onchange = renderDetailTables;
-el('detail-stack').onchange = renderDetailTables;
+el('detail-stack').onchange = () => {
+  if (el('detail-custom-stack')) {
+    el('detail-custom-stack').value = el('detail-stack').value;
+  }
+  renderDetailTables();
+};
+if (el('detail-custom-go')) {
+  el('detail-custom-go').onclick = applyCustomStack;
+}
+if (el('detail-custom-stack')) {
+  el('detail-custom-stack').addEventListener('keypress', (e) => {
+    if (e.key === 'Enter') applyCustomStack();
+  });
+}
 
 async function runDetailSearch() {
   if (!blob) return;
@@ -794,6 +885,7 @@ async function runDetailSearch() {
     const res = ok(to_devanagari(raw), 'translit');
     if (res && res.deva) q = res.deva;
   } catch {}
+  const searchQuery = /^[a-zA-Z_]+$/.test(raw) ? raw : q;
   const availableStacks = new Set(blob.stacks || []);
   if (el('detail-stack')) {
     for (const opt of el('detail-stack').options) {
@@ -811,11 +903,11 @@ async function runDetailSearch() {
   const karmani = JSON.stringify(blob.ting[el('detail-family').value].karmani || {});
   const krut = JSON.stringify(blob.krut[el('detail-family').value] || {});
   try {
-    const result = ok(await search_prefixed_dhatu(kartari, karmani, krut, dhatu, stacks, q), 'prefixed');
+    const result = ok(await search_prefixed_dhatu(kartari, karmani, krut, dhatu, stacks, searchQuery), 'prefixed');
     let hits = result.hits || [];
     if (hits.length === 0) {
       try {
-        const subRes = ok(search_subanta_dhatu(krut, el('detail-family').value, baseindex, q), 'subanta');
+        const subRes = ok(search_subanta_dhatu(krut, el('detail-family').value, baseindex, searchQuery), 'subanta');
         if (subRes.hits && subRes.hits.length > 0) {
           hits = subRes.hits;
         }
@@ -908,7 +1000,7 @@ async function runFormSearch() {
     const splitCandidates = ok(split_query(q, SHARDS), 'splits').splits;
     const triedSplits = new Set();
     let hadDirectHits = false;
-    for (const s of splitCandidates.slice(0, 16)) {
+    for (const s of splitCandidates.slice(0, 48)) {
       if (!alive()) return;
       const devaQuery = (reads[0] && reads[0].text) || q;
       const isDirect = `${s.stack}${s.base}` === devaQuery;
@@ -1199,16 +1291,36 @@ function getFindNeedles(query) {
   const raw = query.trim();
   if (!raw) return { deva: '', needles: [] };
   let deva = raw;
+  const needles = [];
+  const pushNeedles = (cand) => {
+    if (!cand) return;
+    if (!needles.includes(cand)) needles.push(cand);
+    if (cand.endsWith('्') && cand.length > 1) {
+      const stripped = cand.slice(0, -1);
+      if (!needles.includes(stripped)) needles.push(stripped);
+    }
+    if (cand.includes('य्य')) {
+      const alt = cand.replace(/य्य/g, 'य');
+      if (!needles.includes(alt)) needles.push(alt);
+    } else if (cand.includes('युषी')) {
+      const alt = cand.replace(/युषी/g, 'य्युषी');
+      if (!needles.includes(alt)) needles.push(alt);
+    }
+    const namulMatch = cand.match(/^(.+)[ंम्]\s*(.+म्)$/);
+    if (namulMatch && namulMatch[1].endsWith(namulMatch[2].slice(0, -1))) {
+      if (!needles.includes(namulMatch[2])) needles.push(namulMatch[2]);
+    }
+  };
   try {
-    const res = ok(to_devanagari(raw), 'translit');
-    if (res && res.deva) deva = res.deva;
+    const res = ok(query_candidates(raw), 'candidates');
+    if (res && Array.isArray(res.deva) && res.deva.length > 0) {
+      deva = res.deva[0];
+      res.deva.forEach(pushNeedles);
+    }
   } catch {
     // not valid HK or already Devanagari
   }
-  const needles = [deva];
-  if (deva.endsWith('्') && deva.length > 1) {
-    needles.push(deva.slice(0, -1));
-  }
+  pushNeedles(deva);
   if (!needles.includes(raw)) {
     needles.push(raw);
   }
@@ -1287,6 +1399,9 @@ function runFind() {
       return sv.includes(sn);
     });
   }) || needles[0];
+  if (activeNeedle && activeNeedle !== q) {
+    el('find-deva').textContent = `→ ${activeNeedle}`;
+  }
 
   if (activeNeedle) {
     const isAscii = /^[\x00-\x7F]*$/.test(activeNeedle);
