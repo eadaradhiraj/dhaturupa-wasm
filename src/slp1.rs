@@ -85,6 +85,23 @@ pub fn unroll_namul(slp: &str) -> Option<String> {
     None
 }
 
+/// Unroll a Pāṇinian `नञ्` (2.2.6 / 6.3.73–74) negative compound head in SLP1
+/// into `(nanj_prefix_deva, positive_base_slp)`:
+/// - Before a vowel: `an-` (`tasmān nuḍ aci` 6.3.74), e.g. `anicCan` -> `("अन्", "icCan")`.
+/// - Before a consonant: `a-` (`nalopo nañaḥ` 6.3.73), e.g. `apratijigRkzuH` -> `("अ", "pratijigRkzuH")`.
+#[must_use]
+pub fn unroll_nanj(slp: &str) -> Vec<(&'static str, String)> {
+    let bytes = slp.as_bytes();
+    let mut out = Vec::new();
+    if bytes.len() >= 4 && slp.starts_with("an") && crate::engine::sandhi::is_vowel_byte(bytes[2]) {
+        out.push(("अन्", slp[2..].to_string()));
+    }
+    if bytes.len() >= 4 && slp.starts_with('a') && !crate::engine::sandhi::is_vowel_byte(bytes[1]) {
+        out.push(("अ", slp[1..].to_string()));
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

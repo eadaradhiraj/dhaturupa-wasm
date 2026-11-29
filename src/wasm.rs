@@ -278,6 +278,34 @@ pub fn query_candidates(query: &str) -> String {
     ok_envelope(serde_json::json!({"query": query, "deva": deva, "readings": labeled}))
 }
 
+/// Negative (`नञ्` 2.2.6) unrolled positive candidates (`अ-`/`अन्-`) for fallback
+/// lookup when direct and upasarga-split searches find no corpus hit
+/// (e.g. `अप्रतिजिघृक्षुः` → `("अ", "प्रतिजिघृक्षुः")`, `अनिच्छन्` → `("अन्", "इच्छन्")`).
+#[wasm_bindgen]
+pub fn nanj_candidates(query: &str) -> String {
+    let readings = candidates_with_schemes(query);
+    if readings.is_empty() {
+        return err_envelope("query is not Devanagari or Harvard-Kyoto");
+    }
+    let mut pairs = Vec::new();
+    let mut seen = std::collections::HashSet::new();
+    for (deva, _) in &readings {
+        if let Some(slp) = deva_to_slp1(deva) {
+            for (prefix, base_slp) in crate::slp1::unroll_nanj(&slp) {
+                if let Some(base_deva) = slp1_to_deva(&base_slp) {
+                    if seen.insert((prefix, base_deva.clone())) {
+                        pairs.push(serde_json::json!({
+                            "prefix": prefix,
+                            "base": base_deva,
+                        }));
+                    }
+                }
+            }
+        }
+    }
+    ok_envelope(serde_json::json!({"query": query, "candidates": pairs}))
+}
+
 /// Devanagari reading of a portal query for client-side filtering: the list
 /// boxes compare against Devanagari stems, so `dA` must normalize to `दा`
 /// before matching. Same frontend rule as [`query_candidates`] — Devanagari
@@ -450,8 +478,9 @@ pub fn subanta_analyze(word: &str) -> String {
     let Some(slp1) = word_input_to_slp1(word) else {
         return err_envelope("word is not Devanagari, Harvard-Kyoto, or SLP1");
     };
-    let analyses: Vec<serde_json::Value> = crate::engine::subanta::analyze(&slp1, &HashMap::new())
-        .into_iter()
+    let raw_analyses = crate::engine::subanta::analyze(&slp1, &HashMap::new());
+    let analyses: Vec<serde_json::Value> = raw_analyses
+        .iter()
         .map(|a| {
             let (vibhakti, vacana) = match a.slot.split_once('.') {
                 Some((v, c)) => (v.to_string(), c.to_string()),
@@ -473,6 +502,26 @@ pub fn subanta_analyze(word: &str) -> String {
         crate::engine::subanta::Linga::N,
     ] {
         tables.extend(crate::engine::subanta::generate_tables(&slp1, linga));
+    }
+    // When a pausa nominative singular (e.g. परिव्राट् → परिव्राज् `jas-m`,
+    // वाक् → वाच् `cons`, सम्राट् → सम्राज्) cannot decline directly under its
+    // pausa spelling, surface the declension tables of its prathamā-ekavacanam
+    // citation stems instead of returning an empty table list.
+    if tables.is_empty() {
+        let mut seen_tables = std::collections::HashSet::new();
+        for a in &raw_analyses {
+            if a.slot != "prathamA.ekavacanam" {
+                continue;
+            }
+            let key = (a.stem.clone(), a.linga.as_str(), class_label(&a.class));
+            if !seen_tables.insert(key) {
+                continue;
+            }
+            let weak = crate::engine::subanta::weak_for(&a.class, &a.stem);
+            if let Ok(tab) = crate::engine::subanta::decline(&weak, a.linga, &a.class) {
+                tables.push(tab);
+            }
+        }
     }
     let rendered: Vec<serde_json::Value> = tables.iter().map(paradigm_json).collect();
     ok_envelope(serde_json::json!({

@@ -2,7 +2,7 @@
 // Search input: Devanagari or Harvard-Kyoto. Display: Devanagari.
 // UI language: English. SLP1 never appears here (it stays inside WASM).
 import init, {
-  query_candidates, krt_subanta, prefixed_table_ctx, prefixed_krut_row, derive_prefixed_krut, engine_category, to_devanagari,
+  query_candidates, nanj_candidates, krt_subanta, prefixed_table_ctx, prefixed_krut_row, derive_prefixed_krut, engine_category, to_devanagari,
   derive_prefixed_ting,
   index_load_key, index_query_family, index_drop_family, index_shard,
   split_init, split_query, verify_split,
@@ -1041,6 +1041,55 @@ async function runFormSearch() {
         if (hits.length > 0) break;
       }
     }
+    // Pāṇinian नञ् negation (2.2.6 / 6.3.73–74: अ- before consonant, अन्- before vowel):
+    // when direct and upasarga-split lookups find nothing (e.g. अप्रतिजिघृक्षुः,
+    // अकृतम्, अनिच्छन्), peel नञ् and probe positive kṛdanta/subanta bases.
+    let matchedNanj = null;
+    if (hits.length === 0) {
+      const isNominalHit = (h) =>
+        h.kind === 'krt' || h.kind === 'subanta' ||
+        (h.kind === 'prefixed' && h.base && h.base.kind !== 'ting');
+      const nanjList = ok(nanj_candidates(q), 'nanj').candidates || [];
+      for (const nc of nanjList) {
+        if (!alive()) return;
+        const n = ok(index_shard(nc.base, SHARDS), 'shard').shard;
+        await Promise.all([
+          loadShard('b' + n, `data/shards/shard-${String(n).padStart(2, '0')}.index.json`).catch(() => {}),
+          loadShard('u' + n, `data/shards/sub-${String(n).padStart(2, '0')}.index.json`).catch(() => {}),
+        ]);
+        for (const prefix of ['b', 'u']) {
+          const res = ok(index_query_family(prefix + n, nc.base), 'query');
+          for (const hit of res.hits) {
+            if (!isNominalHit(hit)) continue;
+            const id = JSON.stringify(hit);
+            if (!seen.has(id)) {
+              seen.add(id);
+              hits.push(hit);
+              if (!matchedNanj) matchedNanj = nc;
+            }
+          }
+        }
+        if (hits.length === 0) {
+          const nSplits = ok(split_query(nc.base, SHARDS), 'splits').splits;
+          for (const s of nSplits.slice(0, 24)) {
+            if (!alive()) return;
+            await loadShard('b' + s.shard, `data/shards/shard-${String(s.shard).padStart(2, '0')}.index.json`).catch(() => {});
+            const v = ok(verify_split(nc.base, s.stack, s.base), 'verify');
+            for (const hit of v.hits) {
+              if (!isNominalHit(hit)) continue;
+              const id = JSON.stringify(hit);
+              if (!seen.has(id)) {
+                seen.add(id);
+                hits.push(hit);
+                if (!matchedNanj) matchedNanj = nc;
+              }
+            }
+            if (hits.length > 0) break;
+          }
+        }
+        if (hits.length > 0) break;
+      }
+    }
     // No index hit: the shards carry the kṛt families only, so a noun
     // paradigm (सरिद्भ्याम् → सरित्) finds nothing. The word analyzer
     // knows it, so fall back to the base-word readings — the site's
@@ -1081,8 +1130,9 @@ async function runFormSearch() {
         return 0;
       });
     }
+    const targetQuery = matchedNanj ? matchedNanj.base : ((reads[0] && reads[0].text) || q);
     const html = hits.length > 0
-      ? renderHits(hits.slice(0, 200), dhatuCards(), reads[0].text)
+      ? renderHits(hits.slice(0, 200), dhatuCards(), targetQuery)
       : renderSearchReadings(readings, (reads[0] && reads[0].text) || q);
     const ms = Math.round(performance.now() - t0);
     if (!alive()) return;
@@ -1090,6 +1140,7 @@ async function runFormSearch() {
     el('search-note').textContent =
       `${hits.length} hit${hits.length === 1 ? '' : 's'}` +
       (hits.length > 200 ? ' (showing first 200)' : '') +
+      (matchedNanj ? ` — via नञ् (${matchedNanj.prefix} + ${matchedNanj.base})` : '') +
       (readings.length
         ? ` — ${readings.length} base-word reading${readings.length === 1 ? '' : 's'}`
         : '') +

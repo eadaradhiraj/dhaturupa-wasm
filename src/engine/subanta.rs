@@ -8558,6 +8558,42 @@ pub fn analyze<S: ::std::hash::BuildHasher>(
             });
         }
     }
+    // 2d. Consonant-final dictionary stems whose pausa nominative alters the
+    // stem final (`j`/`c`/`S`/`z`/`h`, e.g. परिव्राज् → परिव्राट्, वाच् → वाक्,
+    // दिश् → दिक्): the bare stem itself is not an inflected cell, so state
+    // the citation reading directly.
+    for probe in &variants {
+        if *probe != form || !probe.ends_with(['j', 'c', 'S', 'z', 'h']) {
+            continue;
+        }
+        for linga in [Linga::M, Linga::F, Linga::N] {
+            for class in classes_for(probe, linga) {
+                let key = (
+                    probe.clone(),
+                    linga.as_str().to_string(),
+                    "citation".to_string(),
+                );
+                if seen.contains_key(&key) {
+                    continue;
+                }
+                let weak = weak_for(&class, probe);
+                let Ok(tab) = decline(&weak, linga, &class) else {
+                    continue;
+                };
+                if tab.cells.iter().any(|c| c.forms.iter().any(|x| x == probe)) {
+                    continue;
+                }
+                seen.insert(key, true);
+                out.push(Analysis {
+                    stem: probe.clone(),
+                    linga,
+                    class,
+                    slot: "citation".to_string(),
+                    refs: vec![],
+                });
+            }
+        }
+    }
     // 3. Known pronoun/numeral words (exact tables + citation forms like
     // `tad`/`adas`, whose dictionary entry is not itself a declined cell).
     for word in KNOWN_WORDS {
@@ -8848,10 +8884,14 @@ const STRIPS: &[StripRule] = &[
     (Class::Cons, "d", "d"),
     (Class::Cons, "d", "D"),
     (Class::Cons, "d", "T"),
+    (Class::Cons, "t", "d"),
+    (Class::Cons, "t", "D"),
     (Class::Cons, "b", "p"),
     (Class::Cons, "b", "B"),
+    (Class::Cons, "p", "B"),
     (Class::Cons, "g", "k"),
     (Class::Cons, "g", "c"),
+    (Class::Cons, "k", "c"),
     (Class::Cons, "dByAm", "t"),
     (Class::Cons, "dByAm", "d"),
     (Class::Cons, "dByAm", "D"),
@@ -9238,6 +9278,116 @@ const STRIPS: &[StripRule] = &[
     (Class::JvsN, "ajAm", "aj"),
     (Class::JvsN, "aji", "aj"),
     (Class::JvsN, "akzu", "aj"),
+    // j-stems ड/ट flavour (राज्/परिव्राज्/सम्राज्; @rAj1 — pausa `-q`/`-w`).
+    (Class::JasM, "w", "j"),
+    (Class::JasM, "q", "j"),
+    (Class::JasM, "qByAm", "j"),
+    (Class::JasM, "qBiH", "j"),
+    (Class::JasM, "qByaH", "j"),
+    (Class::JasM, "wsu", "j"),
+    (Class::JasM, "wtsu", "j"),
+    (Class::JasM, "O", ""),
+    (Class::JasM, "aH", ""),
+    (Class::JasM, "am", ""),
+    (Class::JasM, "A", ""),
+    (Class::JasM, "e", ""),
+    (Class::JasM, "oH", ""),
+    (Class::JasM, "Am", ""),
+    (Class::JasM, "i", ""),
+    // S-stems ड/ट flavour (विश्; @viz1 — pausa `-q`/`-w`).
+    (Class::Sam, "w", "S"),
+    (Class::Sam, "q", "S"),
+    (Class::Sam, "qByAm", "S"),
+    (Class::Sam, "qBiH", "S"),
+    (Class::Sam, "qByaH", "S"),
+    (Class::Sam, "wsu", "S"),
+    (Class::Sam, "wtsu", "S"),
+    (Class::Sam, "O", ""),
+    (Class::Sam, "aH", ""),
+    (Class::Sam, "am", ""),
+    (Class::Sam, "A", ""),
+    (Class::Sam, "e", ""),
+    (Class::Sam, "oH", ""),
+    (Class::Sam, "Am", ""),
+    (Class::Sam, "i", ""),
+    // S-stems ग/क flavour (दिश्; @diz1 — pausa `-g`/`-k`).
+    (Class::Rc2, "k", "S"),
+    (Class::Rc2, "g", "S"),
+    (Class::Rc2, "gByAm", "S"),
+    (Class::Rc2, "gBiH", "S"),
+    (Class::Rc2, "gByaH", "S"),
+    (Class::Rc2, "kzu", "S"),
+    (Class::Rc2, "O", ""),
+    (Class::Rc2, "aH", ""),
+    (Class::Rc2, "am", ""),
+    (Class::Rc2, "A", ""),
+    (Class::Rc2, "e", ""),
+    (Class::Rc2, "oH", ""),
+    (Class::Rc2, "Am", ""),
+    (Class::Rc2, "i", ""),
+    // z-stems ड/ट flavour (द्विष्/तृष्; @dviS1/@tRS1 — pausa `-q`/`-w`).
+    (Class::Zam, "w", "z"),
+    (Class::Zam, "q", "z"),
+    (Class::Zam, "w", "kz"),
+    (Class::Zam, "q", "kz"),
+    (Class::Zam, "qByAm", "z"),
+    (Class::Zam, "qBiH", "z"),
+    (Class::Zam, "qByaH", "z"),
+    (Class::Zam, "wsu", "z"),
+    (Class::Zam, "wtsu", "z"),
+    (Class::Zam, "O", ""),
+    (Class::Zam, "aH", ""),
+    (Class::Zam, "am", ""),
+    (Class::Zam, "A", ""),
+    (Class::Zam, "e", ""),
+    (Class::Zam, "oH", ""),
+    (Class::Zam, "Am", ""),
+    (Class::Zam, "i", ""),
+    (Class::ZamF, "w", "z"),
+    (Class::ZamF, "q", "z"),
+    (Class::ZamF, "qByAm", "z"),
+    (Class::ZamF, "qBiH", "z"),
+    (Class::ZamF, "qByaH", "z"),
+    (Class::ZamF, "wsu", "z"),
+    (Class::ZamF, "wtsu", "z"),
+    (Class::ZamF, "O", ""),
+    (Class::ZamF, "aH", ""),
+    (Class::ZamF, "am", ""),
+    (Class::ZamF, "A", ""),
+    (Class::ZamF, "e", ""),
+    (Class::ZamF, "oH", ""),
+    (Class::ZamF, "Am", ""),
+    (Class::ZamF, "i", ""),
+    // h-stems ड/ट flavour (लिह्; @lih1 — pausa `-q`/`-w`).
+    (Class::HasM, "w", "h"),
+    (Class::HasM, "q", "h"),
+    (Class::HasM, "qByAm", "h"),
+    (Class::HasM, "qBiH", "h"),
+    (Class::HasM, "qByaH", "h"),
+    (Class::HasM, "wsu", "h"),
+    (Class::HasM, "wtsu", "h"),
+    (Class::HasM, "O", ""),
+    (Class::HasM, "aH", ""),
+    (Class::HasM, "am", ""),
+    (Class::HasM, "A", ""),
+    (Class::HasM, "e", ""),
+    (Class::HasM, "oH", ""),
+    (Class::HasM, "Am", ""),
+    (Class::HasM, "i", ""),
+    // c-stems pair flavour (जलमुच्/सुवृश्च्; @jalamuc1 — `-g`/`-k` & `-q`/`-w`).
+    (Class::AcM2('g'), "g", "c"),
+    (Class::AcM2('g'), "k", "c"),
+    (Class::AcM2('g'), "gByAm", "c"),
+    (Class::AcM2('g'), "gBiH", "c"),
+    (Class::AcM2('g'), "gByaH", "c"),
+    (Class::AcM2('g'), "kzu", "c"),
+    (Class::AcM2('q'), "q", "Sc"),
+    (Class::AcM2('q'), "w", "Sc"),
+    (Class::AcM2('q'), "qByAm", "Sc"),
+    (Class::AcM2('q'), "qBiH", "Sc"),
+    (Class::AcM2('q'), "qByaH", "Sc"),
+    (Class::AcM2('q'), "wsu", "Sc"),
+    (Class::AcM2('q'), "wtsu", "Sc"),
     // van-stem masculine (ङ्वनिप्; @yajvan1).
     (Class::VanM, "A", "an"),
     (Class::VanM, "nA", "n"),

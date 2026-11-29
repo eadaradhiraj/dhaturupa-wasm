@@ -1109,3 +1109,69 @@ fn test_split_and_verify_viramatat() {
     );
     ok(&wasm::index_drop_family("b157"));
 }
+
+#[test]
+fn test_pausa_consonant_stems_parivrat_and_vak() {
+    let payload = ok(&wasm::subanta_analyze("परिव्राट्"));
+    let analyses = payload["analyses"].as_array().expect("analyses");
+    assert!(
+        analyses.iter().any(|a| {
+            a["stem"] == "परिव्राज्"
+                && a["class"] == "jas-m"
+                && a["vibhakti"] == "prathamA"
+                && a["vacana"] == "ekavacanam"
+        }),
+        "परिव्राट् reads back to परिव्राज् (jas-m): {analyses:?}"
+    );
+    let tables = payload["tables"].as_array().expect("tables");
+    assert!(
+        tables
+            .iter()
+            .any(|t| t["stem"] == "परिव्राज्" && t["class"] == "jas-m"),
+        "परिव्राट् surfaces परिव्राज् (jas-m) declension table: {tables:?}"
+    );
+
+    let stem_payload = ok(&wasm::subanta_analyze("परिव्राज्"));
+    let stem_analyses = stem_payload["analyses"].as_array().expect("analyses");
+    assert!(
+        stem_analyses
+            .iter()
+            .any(|a| a["stem"] == "परिव्राज्" && a["vibhakti"] == "citation"),
+        "परिव्राज् reads as citation form: {stem_analyses:?}"
+    );
+
+    let vak = ok(&wasm::subanta_analyze("वाक्"));
+    assert!(
+        vak["analyses"]
+            .as_array()
+            .expect("analyses")
+            .iter()
+            .any(|a| a["stem"] == "वाच्" && a["vibhakti"] == "prathamA"),
+        "वाक् reads back to वाच्"
+    );
+    assert!(
+        !vak["tables"].as_array().expect("tables").is_empty(),
+        "वाक् surfaces वाच् declension table"
+    );
+}
+
+#[test]
+fn test_nanj_negation_candidates() {
+    let val = ok(&wasm::nanj_candidates("अप्रतिजिघृक्षुः"));
+    let cands = val["candidates"].as_array().expect("candidates");
+    assert!(
+        cands
+            .iter()
+            .any(|c| c["prefix"] == "अ" && c["base"] == "प्रतिजिघृक्षुः"),
+        "अप्रतिजिघृक्षुः unrolls via नञ् अ-: {cands:?}"
+    );
+
+    let vowel = ok(&wasm::nanj_candidates("anicchan"));
+    let vcands = vowel["candidates"].as_array().expect("candidates");
+    assert!(
+        vcands
+            .iter()
+            .any(|c| c["prefix"] == "अन्" && c["base"] == "इच्छन्"),
+        "anicchan unrolls via नञ् अन्-: {vcands:?}"
+    );
+}
