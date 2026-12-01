@@ -141,6 +141,30 @@ for (const s of abhiSplits.slice(0, 48)) {
 check('abhistuvantah finds 02.0038 (स्तु)',
   abhiHits.some((h) => h.baseindex === '02.0038' && h.kind === 'prefixed'));
 
+const sutSplits = ok(w.split_query('परिष्करोति', 256), 'pariskaroti split').splits;
+check('pariskaroti splits to pari + karoti',
+  sutSplits.some((s) => s.stack === 'परि' && s.base === 'करोति'));
+let sutHits = [];
+for (const s of sutSplits.slice(0, 16)) {
+  loadShard('shard', s.base);
+  const v = ok(w.verify_split('परिष्करोति', s.stack, s.base), 'pariskaroti verify');
+  sutHits.push(...v.hits);
+}
+check('pariskaroti finds 08.0010 (कृ)',
+  sutHits.some((h) => h.baseindex === '08.0010' && h.kind === 'prefixed'));
+
+const augSatvaSplits = ok(w.split_query('अभ्यषेधत्', 256), 'abhyasedhat split').splits;
+check('abhyasedhat splits to abhi + asedhat',
+  augSatvaSplits.some((s) => s.stack === 'अभि' && s.base === 'असेधत्'));
+let augSatvaHits = [];
+for (const s of augSatvaSplits.slice(0, 16)) {
+  loadShard('shard', s.base);
+  const v = ok(w.verify_split('अभ्यषेधत्', s.stack, s.base), 'abhyasedhat verify');
+  augSatvaHits.push(...v.hits);
+}
+check('abhyasedhat finds 01.0049 (सिध्)',
+  augSatvaHits.some((h) => h.baseindex === '01.0049' && h.kind === 'prefixed'));
+
 // 7. per-dhatu detail searches from blob slices
 const stacks = JSON.stringify(blob.stacks);
 const dhatu = JSON.stringify({ family: 'shuddha', baseindex: '03.0010', slp1: blob.slp1, note: '' });

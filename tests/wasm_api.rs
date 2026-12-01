@@ -1203,4 +1203,51 @@ fn test_satva_split_and_verify_abhistuvantah() {
         "verify_split must confirm अभि + स्तुवन्तः -> अभिष्टुवन्तः: {hits:?}"
     );
     ok(&wasm::index_drop_family("test_abhi_sub"));
+
+    ok(&wasm::split_init("[\"अभि\", \"परि\", \"सम्\", \"उप\"]"));
+    let pari_sp = ok(&wasm::split_query("परिष्करोति", 256));
+    assert!(
+        pari_sp["splits"]
+            .as_array()
+            .expect("splits")
+            .iter()
+            .any(|s| s["stack"] == "परि" && s["base"] == "करोति"),
+        "split_query must strip suṭ z for परिष्करोति"
+    );
+    let aug_sp = ok(&wasm::split_query("अभ्यषेधत्", 256));
+    assert!(
+        aug_sp["splits"]
+            .as_array()
+            .expect("splits")
+            .iter()
+            .any(|s| s["stack"] == "अभि" && s["base"] == "असेधत्"),
+        "split_query must reverse transparent-augment ṣatva for अभ्यषेधत्"
+    );
+    let kr_b = serde_json::json!({
+        "v": 1,
+        "forms": {
+            "करोति": [["08.0010", "t", "shuddha", "kartari", "plat", 0]],
+            "असेधत्": [["01.0049", "t", "shuddha", "kartari", "plang", 0]]
+        }
+    });
+    ok(&wasm::index_load_key("test_sut_aug", &kr_b.to_string()));
+    let sut_ver = ok(&wasm::verify_split("परिष्करोति", "परि", "करोति"));
+    assert!(
+        sut_ver["hits"]
+            .as_array()
+            .expect("hits")
+            .iter()
+            .any(|h| h["baseindex"] == "08.0010"),
+        "verify_split must confirm परि + करोति -> परिष्करोति"
+    );
+    let aug_ver = ok(&wasm::verify_split("अभ्यषेधत्", "अभि", "असेधत्"));
+    assert!(
+        aug_ver["hits"]
+            .as_array()
+            .expect("hits")
+            .iter()
+            .any(|h| h["baseindex"] == "01.0049"),
+        "verify_split must confirm अभि + असेधत् -> अभ्यषेधत्"
+    );
+    ok(&wasm::index_drop_family("test_sut_aug"));
 }

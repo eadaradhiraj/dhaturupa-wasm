@@ -1253,12 +1253,14 @@ pub fn verify_split(query: &str, stack: &str, base: &str) -> String {
                     matched = true;
                     break;
                 }
-                // Under triggering upasargas (satva / 8.3.65), an initial or internal s may voice
-                // to z / zw (e.g. dur + vi + saham -> durvizaham, aBi + stuvantaH -> aBizwuvantaH).
+                // Under triggering upasargas (satva / 8.3.65 / sut 6.1.137), an initial or internal
+                // s may voice to z / zw, and qukfY/kF k-stems take suṭ (e.g. durvizaham,
+                // aBizwuvantaH, parizkaroti, saMskurute, aByazeDat).
                 let z_ctx = crate::engine::upasarga::GenCtx {
                     z_initial: true,
                     s_voice: true,
                     stambhi: true,
+                    sut_root: matches!(baseindex.as_str(), "08.0010" | "06.0145" | "09.0031"),
                     ..ctx
                 };
                 let z_gen = generate_prefixed(&stack_slp, b, z_ctx);

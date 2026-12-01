@@ -197,17 +197,19 @@ pub fn split_candidates<S: ::std::hash::BuildHasher>(
     let mut seen_states: HashSet<(String, String)> = HashSet::new();
     let mut variants: Vec<String> = vec![form.to_string()];
     for (i, b) in form.bytes().enumerate() {
-        if b == b'R' {
+        if b == b'R' || b == b'z' {
             let mut v = form.as_bytes().to_vec();
-            v[i] = b'n';
+            v[i] = if b == b'R' { b'n' } else { b's' };
             if let Ok(s) = String::from_utf8(v) {
-                variants.push(s);
+                if !variants.contains(&s) {
+                    variants.push(s);
+                }
             }
         }
     }
     // Reverse consonant/nasal assimilation after ud (e.g. unnIya -> udnIya, ullasati -> udlasati)
     // and retroflex ṣatva shifts (e.g. aBizwuvantaH -> aBistuvantaH, aBizWAsIzwa -> aBisTAsIzwa,
-    // vizkaBnoti -> viskaBnoti).
+    // vizkaBnoti -> viskaBnoti) as well as kṛ-suṭ insertion (saMskurute -> saMkurute, parizkaroti -> parikaroti).
     for (from, to) in [
         ("nn", "dn"),
         ("ll", "dl"),
@@ -216,17 +218,16 @@ pub fn split_candidates<S: ::std::hash::BuildHasher>(
         ("zw", "st"),
         ("zW", "sT"),
         ("zk", "sk"),
+        ("sk", "k"),
+        ("zk", "k"),
     ] {
         for (pos, _) in form.match_indices(from) {
-            let mut v = form.as_bytes().to_vec();
-            v[pos] = to.as_bytes()[0];
-            if to.len() > 1 {
-                v[pos + 1] = to.as_bytes()[1];
-            }
-            if let Ok(s) = String::from_utf8(v) {
-                if !variants.contains(&s) {
-                    variants.push(s);
-                }
+            let mut s = String::with_capacity(form.len());
+            s.push_str(&form[..pos]);
+            s.push_str(to);
+            s.push_str(&form[pos + from.len()..]);
+            if !variants.contains(&s) {
+                variants.push(s);
             }
         }
     }
