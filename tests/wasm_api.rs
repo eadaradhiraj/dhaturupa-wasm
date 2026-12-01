@@ -1175,3 +1175,32 @@ fn test_nanj_negation_candidates() {
         "anicchan unrolls via नञ् अन्-: {vcands:?}"
     );
 }
+
+#[test]
+fn test_satva_split_and_verify_abhistuvantah() {
+    let _g = CACHE_GUARD.lock().expect("lock");
+    ok(&wasm::split_init("[\"अभि\", \"परि\"]"));
+    let sp = ok(&wasm::split_query("अभिष्टुवन्तः", 256));
+    let splits = sp["splits"].as_array().expect("splits");
+    assert!(
+        splits
+            .iter()
+            .any(|s| s["stack"] == "अभि" && s["base"] == "स्तुवन्तः"),
+        "split_query must undo zw->st satva for अभिष्टुवन्तः: {splits:?}"
+    );
+    let sub = serde_json::json!({
+        "v": 1,
+        "forms": {
+            "स्तुवन्तः": [["02.0038", "s", "shuddha", "शतृ", 0, "m", "prathamA", "bahuvacanam"]]
+        }
+    });
+    ok(&wasm::index_load_key("test_abhi_sub", &sub.to_string()));
+    let ver = ok(&wasm::verify_split("अभिष्टुवन्तः", "अभि", "स्तुवन्तः"));
+    let hits = ver["hits"].as_array().expect("hits");
+    assert!(
+        hits.iter()
+            .any(|h| h["baseindex"] == "02.0038" && h["kind"] == "prefixed"),
+        "verify_split must confirm अभि + स्तुवन्तः -> अभिष्टुवन्तः: {hits:?}"
+    );
+    ok(&wasm::index_drop_family("test_abhi_sub"));
+}

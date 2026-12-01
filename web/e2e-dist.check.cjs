@@ -129,6 +129,18 @@ for (const s of anayatuSplits.slice(0, 5)) {
 check('anayatu finds 01.1049 (nI)',
   anayatuHits.some((h) => h.baseindex === '01.1049' && h.kind === 'prefixed'));
 
+const abhiSplits = ok(w.split_query('अभिष्टुवन्तः', 256), 'abhistuvantah split').splits;
+check('abhistuvantah splits to abhi + stuvantah',
+  abhiSplits.some((s) => s.stack === 'अभि' && s.base === 'स्तुवन्तः'));
+let abhiHits = [];
+for (const s of abhiSplits.slice(0, 48)) {
+  loadShard('sub', s.base);
+  const v = ok(w.verify_split('अभिष्टुवन्तः', s.stack, s.base), 'abhistuvantah verify');
+  abhiHits.push(...v.hits);
+}
+check('abhistuvantah finds 02.0038 (स्तु)',
+  abhiHits.some((h) => h.baseindex === '02.0038' && h.kind === 'prefixed'));
+
 // 7. per-dhatu detail searches from blob slices
 const stacks = JSON.stringify(blob.stacks);
 const dhatu = JSON.stringify({ family: 'shuddha', baseindex: '03.0010', slp1: blob.slp1, note: '' });

@@ -206,10 +206,23 @@ pub fn split_candidates<S: ::std::hash::BuildHasher>(
         }
     }
     // Reverse consonant/nasal assimilation after ud (e.g. unnIya -> udnIya, ullasati -> udlasati)
-    for (from, to) in [("nn", "dn"), ("ll", "dl"), ("cc", "dc"), ("jj", "dj")] {
-        if let Some(pos) = form.find(from) {
+    // and retroflex ṣatva shifts (e.g. aBizwuvantaH -> aBistuvantaH, aBizWAsIzwa -> aBisTAsIzwa,
+    // vizkaBnoti -> viskaBnoti).
+    for (from, to) in [
+        ("nn", "dn"),
+        ("ll", "dl"),
+        ("cc", "dc"),
+        ("jj", "dj"),
+        ("zw", "st"),
+        ("zW", "sT"),
+        ("zk", "sk"),
+    ] {
+        for (pos, _) in form.match_indices(from) {
             let mut v = form.as_bytes().to_vec();
             v[pos] = to.as_bytes()[0];
+            if to.len() > 1 {
+                v[pos + 1] = to.as_bytes()[1];
+            }
             if let Ok(s) = String::from_utf8(v) {
                 if !variants.contains(&s) {
                     variants.push(s);

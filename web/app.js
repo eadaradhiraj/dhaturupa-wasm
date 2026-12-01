@@ -1024,9 +1024,9 @@ async function runFormSearch() {
       }
     }
     // Only if base shards yield 0 hits, check whether the form is a declined
-    // subanta participle (e.g. प्रददद्भिः ← प्र + ददद्भिः).
+    // subanta participle (e.g. प्रददद्भिः ← प्र + ददद्भिः, अभिष्टुवन्तः ← अभि + स्तुवन्तः).
     if (hits.length === 0) {
-      for (const s of splitCandidates.slice(0, 8)) {
+      for (const s of splitCandidates.slice(0, 48)) {
         if (!alive()) return;
         const sub = `data/shards/sub-${String(s.shard).padStart(2, '0')}.index.json`;
         await loadShard('u' + s.shard, sub).catch(() => {});
