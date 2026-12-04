@@ -165,6 +165,28 @@ for (const s of augSatvaSplits.slice(0, 16)) {
 check('abhyasedhat finds 01.0049 (सिध्)',
   augSatvaHits.some((h) => h.baseindex === '01.0049' && h.kind === 'prefixed'));
 
+// 8.3.68 vs 8.3.65 gating: *अवष्टुब्धः must NOT verify on स्तुभ् (01.0460/09.0008),
+// whereas अवष्टब्धः -> 09.0007 and विष्टुब्धः -> 01.0460 must verify.
+const avaBadSplits = ok(w.split_query('अवष्टुब्धः', 256), 'avastubdhah bad split').splits;
+let avaBadHits = [];
+for (const s of avaBadSplits.slice(0, 16)) {
+  loadShard('shard', s.base);
+  const v = ok(w.verify_split('अवष्टुब्धः', s.stack, s.base), 'avastubdhah bad verify');
+  avaBadHits.push(...v.hits);
+}
+check('avaztubdhah rejected under ava (8.3.68 scopes to stambh)', avaBadHits.length === 0);
+const avaAn = ok(w.subanta_analyze('अवष्टुब्धः'), 'avaztubdhah analyze');
+check('avaztubdhah subanta ranks a-m first', avaAn.analyses[0].class === 'a-m' && avaAn.analyses[0].stem === 'अवष्टुब्ध');
+
+const avaGoodSplits = ok(w.split_query('अवष्टब्धः', 256), 'avastabdha split').splits;
+let avaGoodHits = [];
+for (const s of avaGoodSplits.slice(0, 16)) {
+  loadShard('shard', s.base);
+  const v = ok(w.verify_split('अवष्टब्धः', s.stack, s.base), 'avastabdha verify');
+  avaGoodHits.push(...v.hits);
+}
+check('avastabdhah finds 09.0007 (स्तम्भ्)', avaGoodHits.some((h) => h.baseindex === '09.0007'));
+
 // 7. per-dhatu detail searches from blob slices
 const stacks = JSON.stringify(blob.stacks);
 const dhatu = JSON.stringify({ family: 'shuddha', baseindex: '03.0010', slp1: blob.slp1, note: '' });

@@ -1251,3 +1251,63 @@ fn test_satva_split_and_verify_abhistuvantah() {
     );
     ok(&wasm::index_drop_family("test_sut_aug"));
 }
+
+#[test]
+fn test_ava_satva_gating_and_subanta_am_ranking() {
+    let _g = CACHE_GUARD.lock().expect("lock");
+    ok(&wasm::split_init("[\"अव\", \"वि\"]"));
+    let krt = serde_json::json!({
+        "v": 1,
+        "forms": {
+            "स्तुब्धः": [
+                ["01.0460", "k", "shuddha", "क्त", 0, "m"],
+                ["09.0008", "k", "shuddha", "क्त", 0, "m"]
+            ],
+            "स्तब्धः": [
+                ["09.0007", "k", "shuddha", "क्त", 0, "m"]
+            ]
+        }
+    });
+    ok(&wasm::index_load_key("test_ava_st", &krt.to_string()));
+
+    let invalid = ok(&wasm::verify_split("अवष्टुब्धः", "अव", "स्तुब्धः"));
+    assert!(
+        invalid["hits"].as_array().expect("hits").is_empty(),
+        "अव + स्तुब्धः must NOT match *अवष्टुब्धः (8.3.68 scopes to स्तम्भ्)"
+    );
+
+    let stambh = ok(&wasm::verify_split("अवष्टब्धः", "अव", "स्तब्धः"));
+    assert!(
+        stambh["hits"]
+            .as_array()
+            .expect("hits")
+            .iter()
+            .any(|h| h["baseindex"] == "09.0007"),
+        "अवष्टब्धः must verify to 09.0007 स्तम्भ् per 8.3.68"
+    );
+
+    let stubh_vi = ok(&wasm::verify_split("विष्टुब्धः", "वि", "स्तुब्धः"));
+    assert!(
+        stubh_vi["hits"]
+            .as_array()
+            .expect("hits")
+            .iter()
+            .any(|h| h["baseindex"] == "01.0460"),
+        "विष्टुब्धः must verify to 01.0460 स्तुभ् per 8.3.65"
+    );
+    assert!(
+        !stubh_vi["hits"]
+            .as_array()
+            .expect("hits")
+            .iter()
+            .any(|h| h["baseindex"] == "09.0008"),
+        "विष्टुब्धः should not false-match 09.0008 स्तुन्भ्"
+    );
+    ok(&wasm::index_drop_family("test_ava_st"));
+
+    let an = ok(&wasm::subanta_analyze("अवष्टुब्धः"));
+    let first = &an["analyses"].as_array().expect("analyses")[0];
+    assert_eq!(first["stem"], "अवष्टुब्ध");
+    assert_eq!(first["class"], "a-m");
+    assert_eq!(first["vibhakti"], "prathamA");
+}

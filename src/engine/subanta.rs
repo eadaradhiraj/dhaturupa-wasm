@@ -8656,9 +8656,17 @@ pub fn analyze<S: ::std::hash::BuildHasher>(
         }
     }
     out.sort_by(|a, b| {
-        (!a.refs.is_empty())
-            .cmp(&(!b.refs.is_empty()))
-            .reverse()
+        let tier = |x: &Analysis| -> u8 {
+            if !x.refs.is_empty() || matches!(x.class, Class::Word(_) | Class::SiteGrid(_)) {
+                0
+            } else if matches!(x.class, Class::Cons) || x.stem.ends_with('ः') {
+                2
+            } else {
+                1
+            }
+        };
+        tier(a)
+            .cmp(&tier(b))
             .then_with(|| a.stem.cmp(&b.stem))
             .then_with(|| a.slot.cmp(&b.slot))
     });

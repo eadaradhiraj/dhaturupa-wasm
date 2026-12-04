@@ -1253,13 +1253,45 @@ pub fn verify_split(query: &str, stack: &str, base: &str) -> String {
                     matched = true;
                     break;
                 }
-                // Under triggering upasargas (satva / 8.3.65 / sut 6.1.137), an initial or internal
-                // s may voice to z / zw, and qukfY/kF k-stems take suṭ (e.g. durvizaham,
-                // aBizwuvantaH, parizkaroti, saMskurute, aByazeDat).
+                // Under triggering upasargas (satva / 8.3.65 / 8.3.68 / sut 6.1.137), an initial
+                // or internal s may voice to z / zw, and qukfY/kF k-stems take suṭ (e.g.
+                // durvizaham, aBizwuvantaH, avazwabDaH, vizwubDaH, parizkaroti, aByazeDat).
+                // Per 8.3.68, `ava` + `st -> zw` licenses stambhi ONLY on स्तम्भ् (`01.0451`/`09.0007`),
+                // never स्तुभ् (`01.0460`) or स्तुन्भ् (`09.0008`), so `*अवष्टुब्धः` is not accepted.
+                // Per 8.3.65, `iN`-final upasargas voice `zwuY`/`zwuBu~` (`02.0038`, `01.0460`, etc.).
+                let last_tok = crate::slp1::split_prefix_stack(&stack_slp)
+                    .last()
+                    .copied()
+                    .unwrap_or("");
+                let in_surface = last_tok.ends_with(['i', 'I', 'u', 'U'])
+                    || matches!(last_tok, "nis" | "nir" | "dus" | "dur");
+                let stambh_root = matches!(baseindex.as_str(), "01.0451" | "09.0007");
+                let in_st_root = stambh_root
+                    || matches!(
+                        baseindex.as_str(),
+                        "02.0038"
+                            | "01.0460"
+                            | "01.0199"
+                            | "01.0422"
+                            | "01.0423"
+                            | "01.0532"
+                            | "01.0964"
+                            | "01.1059"
+                            | "01.1071"
+                            | "04.0019"
+                            | "04.0020"
+                            | "04.0151"
+                            | "04.0152"
+                            | "05.0021"
+                            | "10.0190"
+                            | "10.0191"
+                    );
+                let allow_stambhi =
+                    (last_tok == "ava" && stambh_root) || (in_surface && in_st_root);
                 let z_ctx = crate::engine::upasarga::GenCtx {
                     z_initial: true,
-                    s_voice: true,
-                    stambhi: true,
+                    s_voice: in_surface || (last_tok == "ava" && baseindex == "01.0846"),
+                    stambhi: allow_stambhi,
                     sut_root: matches!(baseindex.as_str(), "08.0010" | "06.0145" | "09.0031"),
                     ..ctx
                 };
