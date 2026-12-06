@@ -53,6 +53,13 @@ check('prefixed ting', pt.tables[0][0] === 'प्रभवति');
 const catK = ok(w.engine_category('shuddha', 'krut'), 'cat').category;
 const pk = ok(w.prefixed_table_ctx('प्र', JSON.stringify(['भवः']), 'BU', catK, ''), 'pkrut');
 check('prefixed krt', pk.tables[0][0] === 'प्रभवः');
+const shasAbh = ok(w.derive_prefixed_krut(
+  'अनु', '02.0070', 'shuddha', 'शतृ',
+  JSON.stringify([{ base: 'शासत्', m: 'शासत्/शासद्', f: 'शासती', n: 'शासत्/शासद्' }]),
+  'SAsu~', 'krut', '', ''
+), 'shas abhyasta satf');
+check('abhyasta prefixed Satf drops nuM (अनुशासत्/अनुशासद्, अनुशासती)',
+  shasAbh.rows.length > 0 && shasAbh.rows[0].m === 'अनुशासत्/अनुशासद्' && shasAbh.rows[0].f === 'अनुशासती');
 
 // 6. global search: base + subanta + unlisted-stack split
 const loadShard = (kind, form) => {
@@ -186,6 +193,17 @@ for (const s of avaGoodSplits.slice(0, 16)) {
   avaGoodHits.push(...v.hits);
 }
 check('avastabdhah finds 09.0007 (स्तम्भ्)', avaGoodHits.some((h) => h.baseindex === '09.0007'));
+
+const samunSplits = ok(w.split_query('समुन्मिषन्ति', 256), 'samunmisanti split').splits;
+check('samunmisanti puts sam+ud+misanti in top 48',
+  samunSplits.slice(0, 48).some((s) => s.stack === 'सम् + उद्' && s.base === 'मिषन्ति'));
+let samunHits = [];
+for (const s of samunSplits.slice(0, 48)) {
+  loadShard('shard', s.base);
+  const v = ok(w.verify_split('समुन्मिषन्ति', s.stack, s.base), 'samunmisanti verify');
+  samunHits.push(...v.hits);
+}
+check('samunmisanti finds 06.0079 (मिष्)', samunHits.some((h) => h.baseindex === '06.0079'));
 
 // 7. per-dhatu detail searches from blob slices
 const stacks = JSON.stringify(blob.stacks);

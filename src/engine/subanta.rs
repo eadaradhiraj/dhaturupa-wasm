@@ -7817,6 +7817,15 @@ enum KrtRefSlot {
 const SATF_ABHYASTA_IDS: &[&str] = &[
     "02.0066", "02.0067", "02.0068", "02.0069", "02.0070", "02.0071", "02.0072",
 ];
+
+/// True when `(family, baseindex)` is an *अभ्यस्त* root (`02.0066`–`02.0072`,
+/// gaṇa `03.*`, or `yangluk`) where 7.1.78 (*नाभ्यस्ताच्छतुः*) blocks *नुम्* in *शतृ*.
+#[must_use]
+pub(crate) fn is_abhyasta_satf(family: &str, baseindex: &str) -> bool {
+    let is_krut = family == "krut" || family == "shuddha";
+    let yangluk = family == "yangluk_krut" || family == "yangluk";
+    (is_krut && (baseindex.starts_with("03") || SATF_ABHYASTA_IDS.contains(&baseindex))) || yangluk
+}
 const SATF_TUDATI_IDS: &[&str] = &[
     "02.0046", "02.0047", "02.0048", "02.0049", "02.0050", "02.0051", "02.0052", "02.0053",
     "02.0054", "02.0055", "02.0056", "02.0057", "02.0067",
@@ -7837,7 +7846,6 @@ fn krt_ref_slot(family: &str, krt: &str, field: &str, baseindex: &str) -> Option
     // (`forms::normalize_krut_engine_family` yields these ids; raw UI family
     // names are accepted too.)
     let is_krut = family == "krut" || family == "shuddha";
-    let yangluk = family == "yangluk_krut" || family == "yangluk";
     let (p, s, n): (Option<P>, Option<P>, Option<P>) = match krt {
         // अव्ययम् (indeclinable): no click slots.
         "ktvA" | "lyap" | "tumun" | "Ramul" => (None, None, None),
@@ -7861,10 +7869,7 @@ fn krt_ref_slot(family: &str, krt: &str, field: &str, baseindex: &str) -> Option
         "zwran" | "zvun" => (None, Some(P::DevIF), None),
         "Ryuw" | "zAkan" => (Some(P::DevaM), Some(P::DevIF), Some(P::PhalaN)),
         "Satf" => {
-            let m = if (is_krut
-                && (baseindex.starts_with("03") || SATF_ABHYASTA_IDS.contains(&baseindex)))
-                || yangluk
-            {
+            let m = if is_abhyasta_satf(family, baseindex) {
                 P::DadatM
             } else {
                 P::GacchatM

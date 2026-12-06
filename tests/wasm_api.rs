@@ -1311,3 +1311,62 @@ fn test_ava_satva_gating_and_subanta_am_ranking() {
     assert_eq!(first["class"], "a-m");
     assert_eq!(first["vibhakti"], "prathamA");
 }
+
+#[test]
+fn test_abhyasta_prefixed_satf_no_num() {
+    // 02.0070 (शास्) is अभ्यस्त (6.1.6): 7.1.78 blocks नुम् in prefixed शतृ
+    // (अनुशासत्/अनुशासद् m., अनुशासती f., NOT *अनुशासन् / *अनुशासन्ती).
+    let up = serde_json::json!([
+        {"base": "शासत्", "m": "शासत्/शासद्", "f": "शासती", "n": "शासत्/शासद्"}
+    ]);
+    let res = ok(&wasm::derive_prefixed_krut(
+        "अनु",
+        "02.0070",
+        "shuddha",
+        "शतृ",
+        &up.to_string(),
+        "SAsu~",
+        "krut",
+        "",
+        "",
+    ));
+    let row = &res["rows"].as_array().expect("rows")[0];
+    assert_eq!(row["base"], "अनुशासत्");
+    assert_eq!(row["m"], "अनुशासत्/अनुशासद्");
+    assert_eq!(row["f"], "अनुशासती");
+    assert_eq!(row["n"], "अनुशासत्/अनुशासद्");
+}
+
+#[test]
+fn test_samunmizanti_split_rank_and_verify() {
+    let _g = CACHE_GUARD.lock().expect("lock");
+    ok(&wasm::split_init("[\"सम्\", \"उद्\", \"आ\"]"));
+    let sp = ok(&wasm::split_query("समुन्मिषन्ति", 256));
+    let splits = sp["splits"].as_array().expect("splits");
+    let pos = splits
+        .iter()
+        .position(|s| s["stack"] == "सम् + उद्" && s["base"] == "मिषन्ति")
+        .expect("सम् + उद् + मिषन्ति must appear in split_query");
+    assert!(
+        pos < 48,
+        "सम् + उद् + मिषन्ति must rank inside top 48 (got {pos})"
+    );
+
+    let b = serde_json::json!({
+        "v": 1,
+        "forms": {
+            "मिषन्ति": [["06.0079", "t", "shuddha", "kartari", "plat", 2]]
+        }
+    });
+    ok(&wasm::index_load_key("test_mish", &b.to_string()));
+    let ver = ok(&wasm::verify_split("समुन्मिषन्ति", "सम् + उद्", "मिषन्ति"));
+    assert!(
+        ver["hits"]
+            .as_array()
+            .expect("hits")
+            .iter()
+            .any(|h| h["baseindex"] == "06.0079" && h["kind"] == "prefixed"),
+        "verify_split must resolve समुन्मिषन्ति -> 06.0079 मिष्"
+    );
+    ok(&wasm::index_drop_family("test_mish"));
+}

@@ -120,10 +120,10 @@ fn decline_nominal(
     out
 }
 
-/// The row display for a prefixed कृदन्त cell. The site's prefixed rows
-/// always print the नुम् nominative of शतृ (`अधिबोभुवन्`), even where the
-/// click-through grid keeps the अभ्यस्त no-नुम् pair (`बोभुवत्/बोभुवद्`,
-/// its @dadat1 ref): the display and the grid genuinely differ there.
+/// The row display for a prefixed कृदन्त cell. Passes the dhatu's real
+/// `baseindex` and `engine_family` so *अभ्यस्त* roots (7.1.78 *नाभ्यस्ताच्छतुः*,
+/// e.g. `02.0066`–`02.0072` `शास्`, gaṇa `03.*`, `yangluk`) display their
+/// no-*नुम्* `@dadat1` masculine nominatives (`अनुशासत्/अनुशासद्`).
 fn display_nominal(
     krt_slp1: &str,
     field: &str,
@@ -136,12 +136,6 @@ fn display_nominal(
     // (01.0119 उल्लाघ, 01.0442 क्षीब).
     if krt_slp1 == "ktavatu" && !stem_slp1.ends_with('t') {
         return vec![stem_slp1.to_string()];
-    }
-    if field == "m" && krt_slp1 == "Satf" {
-        // An empty baseindex selects the plain @gacchat1 (नुम्) paradigm.
-        if let Some(forms) = prathama_ekavacana("krut", "Satf", "m", stem_slp1, "") {
-            return forms;
-        }
     }
     // No table for this linga: show nothing rather than leaking the raw
     // stem as a nominative (prefixed-only कृत्स mask by slot).
@@ -171,6 +165,17 @@ fn prathama_ekavacana(
         .flat_map(|slot| slot.forms.clone())
         .collect();
     (!forms.is_empty()).then_some(forms)
+}
+
+/// Feminine stems for a `t`-final `Satf` participle; *अभ्यस्त* roots (7.1.78
+/// *नाभ्यस्ताच्छतुः*) omit the `-ntI` *नुम्* alternant and keep `-tI` alone.
+fn satf_stri_stems(base_stem: &str, engine_family: &str, baseindex: &str) -> Vec<String> {
+    let root = base_stem.strip_suffix('t').unwrap_or(base_stem);
+    if crate::engine::subanta::is_abhyasta_satf(engine_family, baseindex) {
+        vec![format!("{root}tI")]
+    } else {
+        vec![format!("{root}ntI"), format!("{root}tI")]
+    }
 }
 
 /// The site's prefixed क्वसु strī from the strong stem: strip the final
@@ -415,8 +420,7 @@ pub fn derive_prefixed_krut(
             // `भवती`). शानच्-type rows feminize through the तका (माला
             // ref): the stem already carries ण् → its आ-nom pads.
             if stem.ends_with('t') {
-                let base = stem.strip_suffix('t').unwrap_or(stem);
-                for cand in [format!("{base}ntI"), format!("{base}tI")] {
+                for cand in satf_stri_stems(stem, engine_family, baseindex) {
                     for form in decline_nominal(&krt_slp1, "f", &cand, engine_family, baseindex) {
                         if !fem.contains(&form) {
                             fem.push(form);
@@ -471,10 +475,7 @@ pub fn derive_prefixed_krut(
         // जक्ष्युषी — while the an-iṭ stems (vavand-vas) keep the
         // weak-stem …uṣī.
         if krt_slp1 == "Satf" && stem.ends_with('t') {
-            fstems.clear();
-            let base = &stem[..stem.len() - 1];
-            fstems.push(format!("{base}ntI"));
-            fstems.push(format!("{base}tI"));
+            fstems = satf_stri_stems(stem, engine_family, baseindex);
         } else if krt_slp1 == "kvasu" {
             if let Some(f) = kvasu_strong_f(stem) {
                 fstems.push(f);
@@ -763,9 +764,7 @@ pub fn derive_prefixed_krut(
             for base in &bases {
                 let mut cands: Vec<String> = Vec::new();
                 if krt_slp1 == "Satf" && base.ends_with('t') {
-                    let root = &base[..base.len() - 1];
-                    cands.push(format!("{root}ntI"));
-                    cands.push(format!("{root}tI"));
+                    cands.extend(satf_stri_stems(base, engine_family, baseindex));
                 } else if krt_slp1 == "kvasu" {
                     if let Some(f) = kvasu_strong_f(base) {
                         cands.push(f);

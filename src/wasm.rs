@@ -1111,7 +1111,7 @@ pub fn split_query(query: &str, shards: u32) -> String {
     // base shard on demand and `verify_split` soundness-filters. (Pruning
     // here would need the full index resident.)
     let no_prune = |_slp: &str| true;
-    let mut splits = Vec::new();
+    let mut ranked_splits: Vec<(u8, usize, bool, String, String, u32)> = Vec::new();
     let mut seen = std::collections::HashSet::new();
     for reading in &readings {
         let Some(query_slp) = (if contains_deva(reading) {
@@ -1124,23 +1124,31 @@ pub fn split_query(query: &str, shards: u32) -> String {
         for (stack_slp, base_slp) in
             crate::engine::upasplit::split_candidates(&query_slp, surface_map, &no_prune)
         {
-            let mut cand_slps = vec![base_slp.clone()];
-            for cp in crate::engine::upasplit::pada_counterparts(&base_slp) {
-                if !cand_slps.contains(&cp) {
-                    cand_slps.push(cp);
-                }
-            }
+            let rank: u8 = if format!("{stack_slp}{base_slp}") == query_slp {
+                0
+            } else if query_slp.starts_with(stack_slp.as_str()) {
+                1
+            } else {
+                2
+            };
+            let depth = stack_slp.split(';').count();
+            let mut cand_slps: Vec<(String, bool)> = vec![(base_slp.clone(), false)];
             // All base shards store lyaP (absolutives) pre-prefixed with pra- (e.g. praRIya, prAsya, praDAya).
             // When base ends in 'ya', also propose the baked 'pra' counterpart so the shard containing the lyaP entry is loaded.
             if base_slp.ends_with("ya") {
                 let ctx = crate::engine::upasarga::GenCtx::default();
                 for pra_cand in crate::engine::upasarga::generate_prefixed("pra", &base_slp, ctx) {
-                    if !cand_slps.contains(&pra_cand) {
-                        cand_slps.push(pra_cand);
+                    if !cand_slps.iter().any(|(c, _)| c == &pra_cand) {
+                        cand_slps.push((pra_cand, false));
                     }
                 }
             }
-            for cand in cand_slps {
+            for cp in crate::engine::upasplit::pada_counterparts(&base_slp) {
+                if !cand_slps.iter().any(|(c, _)| c == &cp) {
+                    cand_slps.push((cp, true));
+                }
+            }
+            for (cand, is_counterpart) in cand_slps {
                 let (Some(stack), Some(base)) = (
                     display_stack(&stack_slp),
                     crate::translit::slp1_to_deva(&cand),
@@ -1150,14 +1158,22 @@ pub fn split_query(query: &str, shards: u32) -> String {
                 if !seen.insert((stack.clone(), base.clone())) {
                     continue;
                 }
-                splits.push(serde_json::json!({
-                    "stack": stack,
-                    "base": base,
-                    "shard": shard_of(&base, shards),
-                }));
+                let shard = shard_of(&base, shards);
+                ranked_splits.push((rank, depth, is_counterpart, stack, base, shard));
             }
         }
     }
+    ranked_splits.sort_by_key(|(rank, depth, is_cp, _, _, _)| (*rank, *depth, *is_cp));
+    let splits: Vec<serde_json::Value> = ranked_splits
+        .into_iter()
+        .map(|(_, _, _, stack, base, shard)| {
+            serde_json::json!({
+                "stack": stack,
+                "base": base,
+                "shard": shard,
+            })
+        })
+        .collect();
     ok_envelope(serde_json::json!({"query": query, "splits": splits}))
 }
 
