@@ -782,6 +782,29 @@ fn sutra_6_1_80() {
 }
 
 #[test]
+fn sutra_6_1_81() {
+    let kzi1 = d("kzi\\", Bhvadi);
+    let kzi5 = d("kzi\\", Svadi);
+    let kzi6 = d("kzi\\", Tudadi);
+    let ji = d("ji\\", Bhvadi);
+    assert_has_krdanta(&[], &kzi1, Krt::yat, &["kzayya", "kzeya"]);
+    assert_has_krdanta(&[], &kzi5, Krt::yat, &["kzayya", "kzeya"]);
+    assert_has_krdanta(&[], &kzi6, Krt::yat, &["kzayya", "kzeya"]);
+    assert_has_krdanta(&[], &ji, Krt::yat, &["jayya", "jeya"]);
+    // Upasarga blocks 6.1.81 (kevalau / anupasargakau)
+    assert_has_krdanta(&["pra"], &kzi1, Krt::yat, &["prakzeya"]);
+    assert_has_krdanta(&["vi"], &ji, Krt::yat, &["vijeya"]);
+    assert_has_krdanta(&["parA"], &ji, Krt::yat, &["parAjeya"]);
+}
+
+#[test]
+fn sutra_6_1_82() {
+    let kri = d("qukrI\\Y", Kryadi);
+    assert_has_krdanta(&[], &kri, Krt::yat, &["krayya", "kreya"]);
+    assert_has_krdanta(&["vi"], &kri, Krt::yat, &["vikreya"]);
+}
+
+#[test]
 fn sutra_6_1_84() {
     assert_has_sandhi("KawvA", "indraH", &["KawvendraH"]);
     assert_has_sandhi("mAlA", "indraH", &["mAlendraH"]);

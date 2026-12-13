@@ -320,9 +320,13 @@ fn run_shatva_rules_at_char_index(sp: &mut ShaPrakriya) -> Option<()> {
     } else if t.has_u("zi\\ca~^") && sp.p.has(i_term + 1, |t| t.is_yan()) {
         // aBisesicyate
         sp.try_block("8.3.112");
-    } else if t.has_u_in(&["ziDa~"]) && sp.has_upasarga_in(&[U::pari, U::aBi, U::vi]) {
+    } else if t.has_u_in(&["ziDa~"])
+        && sp.has_upasarga_in(&[U::pari, U::aBi, U::vi])
+        && !sp.prev().is_some_and(|prev| prev.is_abhyasa())
+    {
         // Based on commentary, this seems to apply only for abhi-sidh and
-        // pari-sidh. SK has vi-sidh.
+        // pari-sidh. SK has vi-sidh. Only blocks upasarga-triggered ṣatva,
+        // not abhyāsa-triggered 8.3.59 (`paryasIzidhat`, `vyaseziDyata`).
         sp.try_block("8.3.113");
     } else if t.has_text("saQ") {
         // parisoQa, parisoQum, ...
@@ -333,19 +337,32 @@ fn run_shatva_rules_at_char_index(sp: &mut ShaPrakriya) -> Option<()> {
     } else if inku
         && t.has_u_in(&["stanBu~", "zivu~", "zaha~\\"])
         && sp.p.has(i_term + 1, |t| t.is(V::caN))
+        && !sp.prev().is_some_and(|prev| prev.is_abhyasa())
     {
-        // paryatasTabat, paryazIsivat, ...
-        //
-        // Per varttika, this is specifically for the abhyasa, not the dhatu.
+        // Per varttika (`उपसर्गादिति वक्तव्यम्`), 8.3.116 only blocks
+        // upasarga-triggered ṣatva, never abhyāsa-triggered 8.3.59
+        // (`paryasIzivat`, `nyasIzahat`, ...).
         sp.try_block("8.3.116");
     } else if t.has_u("zu\\Y") && sp.p.has(i_term + 1, |t| t.is(V::sya) || t.is_san()) {
         // aBisozyati, ...
         sp.try_block("8.3.117");
-    } else if inku && sp.p.terms().last()?.has_lakara(Lit) && i_term > 0 {
+    } else if inku
+        && sp.p.terms().last()?.has_lakara(Lit)
+        && sp
+            .p
+            .find_next_where(i_term, |t| {
+                t.is_san() || t.is_ni_pratyaya() || t.is_yan() || t.is_yan_luk() || t.has_text("Am")
+            })
+            .is_none()
+        && i_term > 0
+    {
         let i_abhyasa = i_term - 1;
         let has_abhyasa = sp.p.has(i_abhyasa, |t| t.is_abhyasa() && !t.is_empty());
-        if t.has_u("za\\dx~") && has_abhyasa {
-            // nizasAda, ...
+        let is_prati = maybe_i_upasarga
+            .and_then(|i| sp.p.get(i))
+            .is_some_and(|u| u.is(U::prati));
+        if t.has_u("za\\dx~") && has_abhyasa && !is_prati {
+            // nizasAda, ... (`8.3.66` exempts `prati`, so `pratisasAda` stays dental).
             sp.try_run_with("8.3.118", |p| p.set(i_abhyasa, |t| t.set_adi("z")));
         } else if t.has_u("zva\\nja~\\") && has_abhyasa {
             // parizasvaje, ...
@@ -374,13 +391,15 @@ fn run_shatva_rules_at_char_index(sp: &mut ShaPrakriya) -> Option<()> {
     if maybe_i_upasarga.is_some() {
         let i_upasarga = maybe_i_upasarga?;
 
-        // No gap between upasarga and dhatu.
-        let no_vyavaya = i_upasarga + 2 == i_term;
+        // No gap between upasarga and dhatu (ignoring elided empty terms, e.g. 6.4.120).
+        let no_vyavaya = sp.i_prev() == Some(i_upasarga);
         // Gap between upasarga and dhatu is aw-Agama.
         let at_vyavaya = i_upasarga + 3 == i_term && sp.p.has(i_upasarga + 2, |t| t.is(A::aw));
-        // Gap between upasarga and dhatu is just an abhyasa.
+        // Gap between upasarga and dhatu is just a non-empty abhyasa.
         let abhyasa_vyavaya = i_upasarga + 3 == i_term
-            && sp.p.has(i_upasarga + 2, |t| t.is_abhyasa())
+            && sp
+                .p
+                .has(i_upasarga + 2, |t| t.is_abhyasa() && !t.is_empty())
             && !sp.p.has(i_upasarga, |t| t.has_tag(T::FlagAntyaAcSandhi));
 
         // Check both upadesha and gana to avoid matching dhatus in other ganas.
@@ -459,7 +478,9 @@ fn run_shatva_rules_at_char_index(sp: &mut ShaPrakriya) -> Option<()> {
             } else if inku && term.has_u("za\\dx~") {
                 let code = "8.3.66";
                 if upasarga.is(U::prati) {
-                    sp.try_block(code);
+                    if !abhyasa_vyavaya {
+                        sp.try_block(code);
+                    }
                 } else {
                     sp.try_shatva(code);
                 }
@@ -511,8 +532,9 @@ fn run_shatva_rules_at_char_index(sp: &mut ShaPrakriya) -> Option<()> {
                 sp.try_shatva("8.3.77");
             }
         }
+        let prev_is_abhyasa = sp.prev().is_some_and(|t| t.is_abhyasa());
         let term = sp.term();
-        if term.has_tag(T::FlagSaAdeshadi) && !abhyasa_vyavaya && !term.is_abhyasa() {
+        if term.has_tag(T::FlagSaAdeshadi) && !prev_is_abhyasa && !term.is_abhyasa() {
             sp.try_block("8.3.111");
         }
     }

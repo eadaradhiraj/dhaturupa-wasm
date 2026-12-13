@@ -958,7 +958,7 @@ fn sutra_3_1_97() {
     assert_has_krdanta(&[], &d("gE\\", Bhvadi), Krt::yat, &["geya"]);
     assert_has_krdanta(&[], &d("pA\\", Bhvadi), Krt::yat, &["peya"]);
     assert_has_krdanta(&[], &d("ci\\Y", Svadi), Krt::yat, &["ceya"]);
-    assert_has_krdanta(&[], &d("ji\\", Bhvadi), Krt::yat, &["jeya"]);
+    assert_has_krdanta(&[], &d("ji\\", Bhvadi), Krt::yat, &["jayya", "jeya"]);
 
     // ajanta-bhUta-pUrva
     assert_has_krdanta(&[], &san(&d("do\\", Divadi)), Krt::yat, &["ditsya"]);

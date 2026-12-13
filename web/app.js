@@ -1527,6 +1527,34 @@ el('find-prev').onclick = () => findStep(-1);
 el('find-next').onclick = () => findStep(1);
 el('find-close').onclick = closeFindBar;
 
+const THEME_KEY = 'dhatu.theme';
+const applyTheme = (dark, persist = false) => {
+  document.documentElement.classList.toggle('dark', dark);
+  const btn = el('nav-theme');
+  if (btn) {
+    btn.textContent = dark ? '☀ Light' : '🌙 Dark';
+    btn.setAttribute('aria-pressed', dark ? 'true' : 'false');
+    btn.title = dark ? 'Switch to light mode' : 'Switch to dark mode';
+  }
+  if (persist) {
+    try { localStorage.setItem(THEME_KEY, dark ? 'dark' : 'light'); } catch {}
+  }
+};
+{
+  let stored = null;
+  try { stored = localStorage.getItem(THEME_KEY); } catch {}
+  const media = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
+  applyTheme(stored ? stored === 'dark' : Boolean(media && media.matches), false);
+  el('nav-theme')?.addEventListener('click', () => {
+    applyTheme(!document.documentElement.classList.contains('dark'), true);
+  });
+  media?.addEventListener?.('change', (e) => {
+    let cur = null;
+    try { cur = localStorage.getItem(THEME_KEY); } catch {}
+    if (!cur) applyTheme(e.matches, false);
+  });
+}
+
 window.__findBar = {
   open: openFindBar,
   close: closeFindBar,

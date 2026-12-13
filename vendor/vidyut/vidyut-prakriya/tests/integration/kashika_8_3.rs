@@ -440,6 +440,8 @@ fn sutra_8_3_66() {
     assert_has_tip(&["vi"], &sad, Lit, &["vizasAda"]);
 
     assert_has_tip(&["prati"], &sad, Lat, &["pratisIdati"]);
+    assert_has_lat(&["prati"], &san(&sad), &["pratisizatsati"]);
+    assert_has_tip(&["prati"], &nic(&sad), Lun, &["pratyasIzadat"]);
 }
 
 #[test]
@@ -791,6 +793,10 @@ fn sutra_8_3_113() {
     assert_has_tip(&["pari"], &nic(&sidh), Lat, &["pariseDayati"]);
     // gatau?
     assert_has_tip(&["prati"], &nic(&sidh), Lat, &["pratizeDayati"]);
+    assert_has_tip(&["pari"], &nic(&sidh), Lun, &["paryasIziDat"]);
+    assert_has_tip(&["aBi"], &nic(&sidh), Lun, &["aByasIziDat"]);
+    assert_has_tip(&["vi"], &nic(&sidh), Lun, &["vyasIziDat"]);
+    assert_has_lan(&["vi"], &yan(&sidh), &["vyaseziDyata"]);
 }
 
 #[test]
@@ -809,7 +815,6 @@ fn sutra_8_3_115() {
     assert_has_lat(&["pari"], &sah, &["parizahate"]);
 }
 
-#[ignore]
 #[test]
 fn sutra_8_3_116() {
     let stanbh = nic(&d("stanBu~", Kryadi));
@@ -823,6 +828,12 @@ fn sutra_8_3_116() {
     let sah = nic(&d("zaha~\\", Bhvadi));
     assert_has_tip(&["pari"], &sah, Lun, &["paryasIzahat"]);
     assert_has_tip(&["vi"], &sah, Lun, &["vyasIzahat"]);
+
+    let stha = nic(&d("zWA\\", Bhvadi));
+    assert_has_tip(&["prati"], &stha, Lun, &["pratyatizWipat"]);
+    assert_has_tip(&["vi"], &stha, Lun, &["vyatizWipat"]);
+    assert_has_tip(&["ni"], &stha, Lun, &["nyatizWipat"]);
+    assert_has_tip(&["AN"], &stha, Lun, &["AtizWipat"]);
 }
 
 #[test]
@@ -846,10 +857,40 @@ fn sutra_8_3_117() {
 fn sutra_8_3_118() {
     let sad = d("za\\dx~", Bhvadi);
     assert_has_tip(&["ni"], &sad, Lit, &["nizasAda"]);
+    assert_has_tip(&["prati"], &sad, Lit, &["pratisasAda"]);
+    // `8.3.118` applies only to direct `लिट्`, not periphrastic `आम्` on `सन्`:
+    assert_has_tip(
+        &["vi"],
+        &san(&sad),
+        Lit,
+        &["vizizatsAYcakAra", "vizizatsAmAsa", "vizizatsAmbaBUva"],
+    );
+    assert_has_tip(
+        &["prati"],
+        &san(&sad),
+        Lit,
+        &[
+            "pratisizatsAYcakAra",
+            "pratisizatsAmAsa",
+            "pratisizatsAmbaBUva",
+        ],
+    );
 }
 
 #[test]
 fn sutra_8_3_118_v1() {
     let svanj = d("zva\\nja~\\", Bhvadi);
     assert_has_lit(&["pari"], &svanj, &["parizasvaje", "parizasvaYje"]);
+    assert_has_lit(
+        &["pari"],
+        &san(&svanj),
+        &[
+            "parizizvaNkzAYcakre",
+            "parizizvaNkzAmAsa",
+            "parizizvaNkzAmbaBUva",
+        ],
+    );
+    let sah = d("zaha~\\", Bhvadi);
+    assert_has_lit(&["vi"], &sah, &["vizehe"]);
+    assert_has_krdanta(&["vi"], &sah, Krt::kvasu, &["vizehivas"]);
 }

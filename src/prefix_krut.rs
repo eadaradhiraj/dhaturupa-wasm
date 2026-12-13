@@ -317,6 +317,16 @@ pub fn prefix_krut_row(
             let Some(base_slp1) = crate::translit::deva_to_slp1(value) else {
                 continue;
             };
+            // Pāṇini 6.1.81 (क्षय्यजय्यौ शक्यार्थे) & 6.1.82 (क्रय्यस्तदर्थे)
+            // apply only without upasargas (केवलौ / अनुपसर्गकौ); prefixed यत् stays guṇa.
+            if !stack_slp1.is_empty()
+                && krt_deva == "यत्"
+                && (base_slp1.starts_with("jayy")
+                    || base_slp1.starts_with("kzayy")
+                    || base_slp1.starts_with("krayy"))
+            {
+                continue;
+            }
             let base = if krt_deva == "ल्यप्" {
                 strip_baked_stack(&base_slp1).to_string()
             } else {

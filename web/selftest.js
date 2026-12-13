@@ -698,6 +698,31 @@ try {
   ok('list-q: HK bhu filters भू dhātus', listLinks.length > 0 && text(listLinks[0]).includes('भू'),
     `${listLinks.length} links · first: ${listLinks[0] ? text(listLinks[0]) : 'none'}`);
 
+  // ---- 6.1.81 अजय्याः & प्रत्यतिष्ठिपत् end-to-end form searches
+  const ajayya = await formSearch('अजय्याः');
+  ok('search: अजय्याः (6.1.81 नञ्) finds 01.0642 / 01.1096 जि',
+    ajayya.hits > 0 && text($('search-hits')).includes('01.1096'), ajayya.note);
+  const pratya = await formSearch('प्रत्यतिष्ठिपत्');
+  ok('search: प्रत्यतिष्ठिपत् finds 01.1077 स्था nich plung',
+    pratya.hits > 0 && text($('search-hits')).includes('01.1077'), pratya.note);
+
+  // ---- dark mode toggle + persistence
+  try { localStorage.removeItem('dhatu.theme'); } catch {}
+  if (document.documentElement.classList.contains('dark')) $('nav-theme').click();
+  const lightBg = getComputedStyle(document.body).backgroundColor;
+  $('nav-theme').click();
+  const darkActive = document.documentElement.classList.contains('dark');
+  const darkBg = getComputedStyle(document.body).backgroundColor;
+  let storedTheme = null;
+  try { storedTheme = localStorage.getItem('dhatu.theme'); } catch {}
+  ok('theme: clicking toggle enables dark mode + updates background + persists',
+    darkActive && darkBg !== lightBg && storedTheme === 'dark' && $('nav-theme').getAttribute('aria-pressed') === 'true',
+    `dark=${darkActive}, bg=${lightBg}->${darkBg}, stored=${storedTheme}`);
+  $('nav-theme').click();
+  ok('theme: clicking again restores light mode',
+    !document.documentElement.classList.contains('dark') && getComputedStyle(document.body).backgroundColor === lightBg);
+  try { localStorage.removeItem('dhatu.theme'); } catch {}
+
   // ---- no console errors anywhere above
   ok('no console errors during the run', errors.length === 0, errors.slice(0, 3).join(' | '));
     })(),

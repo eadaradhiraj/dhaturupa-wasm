@@ -205,6 +205,60 @@ for (const s of samunSplits.slice(0, 48)) {
 }
 check('samunmisanti finds 06.0079 (मिष्)', samunHits.some((h) => h.baseindex === '06.0079'));
 
+const pratyaSplits = ok(w.split_query('प्रत्यतिष्ठिपत्', 256), 'pratyatisthipat split').splits;
+check('pratyatisthipat splits to prati + atisthipat',
+  pratyaSplits.some((s) => s.stack === 'प्रति' && s.base === 'अतिष्ठिपत्'));
+let pratyaHits = [];
+for (const s of pratyaSplits.slice(0, 48)) {
+  loadShard('shard', s.base);
+  const v = ok(w.verify_split('प्रत्यतिष्ठिपत्', s.stack, s.base), 'pratyatisthipat verify');
+  pratyaHits.push(...v.hits);
+}
+check('pratyatisthipat finds 01.1077 (स्था nich plung)',
+  pratyaHits.some((h) => h.baseindex === '01.1077' && h.kind === 'prefixed'));
+
+const blob1077 = JSON.parse(fs.readFileSync(`${D}data/blobs/01.1077.json`, 'utf8'));
+const blobPlung = blob1077.ting_prefixed['प्रति'].nich.kartari.plung;
+check('blob 01.1077 प्रति nich.plung ships प्रत्यतिष्ठिपत्',
+  blobPlung.includes('प्रत्यतिष्ठिपत्') && !blobPlung.includes('प्रत्यतिस्थिपत्'));
+
+for (const [stk, did, fam, pra, lak, good, bad] of [
+  ['प्रति', '01.1077', 'nich', 'kartari', 'plung', 'प्रत्यतिष्ठिपत्', 'प्रत्यतिस्थिपत्'],
+  ['सम्', '01.0025', 'nich', 'kartari', 'plung', 'समसूषुदत्', 'समसूसुदत्'],
+  ['प्र', '02.0063', 'nich', 'kartari', 'plung', 'प्रासूषुपत्', 'प्रासूसुपत्'],
+  ['प्रति', '01.0990', 'san', 'kartari', 'plat', 'प्रतिसिषत्सति', 'प्रतिसिसत्सति'],
+  ['प्रति', '01.0990', 'shuddha', 'kartari', 'plit', 'प्रतिससाद', 'प्रतिषसाद'],
+  ['निर्', '01.0988', 'shuddha', 'kartari', 'alit', 'निःसेहे', 'निःषेहे'],
+  ['प्रति', '01.0187', 'shuddha', 'karmani', 'alit', 'प्रतिसेचे', 'प्रतिषेचे'],
+  ['आ', '10.0368', 'shuddha', 'kartari', 'plung', 'आसीषदत्', 'आसीसदत्'],
+]) {
+  const t = ok(w.derive_prefixed_ting(stk, did, fam, pra), `satva ${did}`).tables[lak] || '';
+  check(`satva derive ${did} ${stk} ${fam}.${lak} -> ${good}`,
+    t.includes(good) && !t.includes(bad));
+}
+
+// 6.1.81 / 6.1.82: अजय्याः -> nanj(जय्याः) -> sub shard hits 01.0642 & 01.1096; blob keeps जय्य base-only
+const ajayyaNc = ok(w.nanj_candidates('अजय्याः'), 'nanj ajayyah').candidates;
+check('अजय्याः nanj candidates propose अ + जय्याः',
+  ajayyaNc.some((c) => c.prefix === 'अ' && c.base === 'जय्याः'));
+const jayyaHits = ok(w.index_query_family(loadShard('sub', 'जय्याः'), 'जय्याः'), 'jayyah sub').hits;
+check('जय्याः sub shard resolves to 01.0642 & 01.1096 (यत्)',
+  jayyaHits.some((h) => h.baseindex === '01.0642' && h.krt === 'यत्') &&
+  jayyaHits.some((h) => h.baseindex === '01.1096' && h.krt === 'यत्'));
+const kzayyaHits = ok(w.index_query_family(loadShard('sub', 'क्षय्याः'), 'क्षय्याः'), 'kzayyah sub').hits;
+check('क्षय्याः sub shard resolves to क्षि (01.0269/05.0033/06.0143)',
+  kzayyaHits.some((h) => h.baseindex === '01.0269' && h.krt === 'यत्') &&
+  kzayyaHits.some((h) => h.baseindex === '05.0033' && h.krt === 'यत्') &&
+  kzayyaHits.some((h) => h.baseindex === '06.0143' && h.krt === 'यत्'));
+const krayyaHits = ok(w.index_query_family(loadShard('sub', 'क्रय्याः'), 'क्रय्याः'), 'krayyah sub').hits;
+check('क्रय्याः sub shard resolves to 09.0001 क्री',
+  krayyaHits.some((h) => h.baseindex === '09.0001' && h.krt === 'यत्'));
+const blob1096 = JSON.parse(fs.readFileSync(`${D}data/blobs/01.1096.json`, 'utf8'));
+check('blob 01.1096 has जय्य unprefixed while वि keeps विजेय only',
+  blob1096.krut.shuddha['यत्'].includes('जय्य') &&
+  blob1096.krut_prefixed['वि'].shuddha['यत्'].startsWith('विजेय,') &&
+  !blob1096.krut_prefixed['वि'].shuddha['यत्'].includes('विजय्य'));
+
 // 7. per-dhatu detail searches from blob slices
 const stacks = JSON.stringify(blob.stacks);
 const dhatu = JSON.stringify({ family: 'shuddha', baseindex: '03.0010', slp1: blob.slp1, note: '' });

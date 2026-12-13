@@ -569,7 +569,7 @@ fn sk_2572() {
     let x = d_adhrshiya("za\\da~", Curadi);
     assert_has_tip(&["AN"], &x, Lat, &["AsAdayati", "AsIdati"]);
     assert_has_tip(&["AN"], &x, Lut, &["AsAdayitA", "AsattA"]);
-    assert_has_tip(&["AN"], &x, Lun, &["AsIsadat", "AsAtsIt"]);
+    assert_has_tip(&["AN"], &x, Lun, &["AsIzadat", "AsAtsIt"]);
 
     let shund = d_adhrshiya("SunDa~", Curadi);
     assert_has_tip(&[], &shund, Lut, &["SunDayitA", "SunDitA"]);

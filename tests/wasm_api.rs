@@ -1370,3 +1370,241 @@ fn test_samunmizanti_split_rank_and_verify() {
     );
     ok(&wasm::index_drop_family("test_mish"));
 }
+
+#[test]
+fn test_satva_abhyasa_and_elided_abhyasa_across_families() {
+    let cases = [
+        (
+            "प्रति",
+            "01.1077",
+            "nich",
+            "kartari",
+            "plung",
+            "प्रत्यतिष्ठिपत्",
+            Some("प्रत्यतिस्थिपत्"),
+        ),
+        (
+            "सम्",
+            "01.0025",
+            "nich",
+            "kartari",
+            "plung",
+            "समसूषुदत्",
+            Some("समसूसुदत्"),
+        ),
+        (
+            "परि",
+            "01.0049",
+            "nich",
+            "kartari",
+            "plung",
+            "पर्यसीषिधत्",
+            Some("पर्यसीसिधत्"),
+        ),
+        (
+            "वि",
+            "01.0049",
+            "nich",
+            "kartari",
+            "plung",
+            "व्यसीषिधत्",
+            Some("व्यसीसिधत्"),
+        ),
+        (
+            "प्र",
+            "02.0038",
+            "nich",
+            "kartari",
+            "plung",
+            "प्रातुष्टवत्",
+            Some("प्रातुस्तवत्"),
+        ),
+        (
+            "प्र",
+            "02.0063",
+            "nich",
+            "kartari",
+            "plung",
+            "प्रासूषुपत्",
+            Some("प्रासूसुपत्"),
+        ),
+        (
+            "उप",
+            "04.0127",
+            "nich",
+            "kartari",
+            "alung",
+            "उपासिष्विदामहि",
+            Some("उपासिस्विदामहि"),
+        ),
+        (
+            "प्रति",
+            "01.0990",
+            "san",
+            "kartari",
+            "plat",
+            "प्रतिसिषत्सति",
+            Some("प्रतिसिसत्सति"),
+        ),
+        (
+            "प्रति",
+            "01.0990",
+            "shuddha",
+            "kartari",
+            "plit",
+            "प्रतिससाद",
+            Some("प्रतिषसाद"),
+        ),
+        (
+            "वि",
+            "01.0990",
+            "san",
+            "kartari",
+            "plit",
+            "विषिषत्साम्बभूव",
+            Some("विषिसत्साम्बभूव"),
+        ),
+        (
+            "वि",
+            "01.0988",
+            "shuddha",
+            "kartari",
+            "alit",
+            "विषेहे",
+            Some("विसेहे"),
+        ),
+        (
+            "निर्",
+            "01.0988",
+            "shuddha",
+            "kartari",
+            "alit",
+            "निःसेहे",
+            Some("निःषेहे"),
+        ),
+        (
+            "प्रति",
+            "01.0187",
+            "shuddha",
+            "karmani",
+            "alit",
+            "प्रतिसेचे",
+            Some("प्रतिषेचे"),
+        ),
+        (
+            "परि",
+            "01.1131",
+            "san",
+            "kartari",
+            "alit",
+            "परिषिष्वङ्क्षाम्बभूव",
+            Some("परिषिस्वङ्क्षाम्बभूव"),
+        ),
+        (
+            "आङ्",
+            "10.0368",
+            "shuddha",
+            "kartari",
+            "plung",
+            "आसीषदत्",
+            Some("आसीसदत्"),
+        ),
+    ];
+
+    for (stack, id, fam, prayoga, lakara, expected, rejected) in cases {
+        let res = ok(&wasm::derive_prefixed_ting(stack, id, fam, prayoga));
+        let table = res["tables"][lakara]
+            .as_str()
+            .unwrap_or_else(|| panic!("missing {lakara} for {id} {stack} {fam} {prayoga}: {res}"));
+        assert!(
+            table.contains(expected),
+            "{id} {stack} {fam}.{prayoga}.{lakara} must contain {expected}, got: {table}"
+        );
+        if let Some(bad) = rejected {
+            assert!(
+                !table.contains(bad),
+                "{id} {stack} {fam}.{prayoga}.{lakara} must NOT contain {bad}, got: {table}"
+            );
+        }
+    }
+
+    // verify_split round-trip on प्रत्यतिष्ठिपत् (प्रति + अतिष्ठिपत् -> 01.1077 nich plung)
+    let _g = CACHE_GUARD.lock().expect("lock");
+    ok(&wasm::split_init("[\"प्रति\", \"सम्\", \"वि\", \"परि\"]"));
+    let sp = ok(&wasm::split_query("प्रत्यतिष्ठिपत्", 256));
+    let splits = sp["splits"].as_array().expect("splits");
+    assert!(
+        splits
+            .iter()
+            .any(|s| s["stack"] == "प्रति" && s["base"] == "अतिष्ठिपत्"),
+        "प्रत्यतिष्ठिपत् must split to प्रति + अतिष्ठिपत्: {splits:?}"
+    );
+    let b = serde_json::json!({
+        "v": 1,
+        "forms": {
+            "अतिष्ठिपत्": [["01.1077", "t", "nich", "kartari", "plung", 2]]
+        }
+    });
+    ok(&wasm::index_load_key("test_pratya", &b.to_string()));
+    let ver = ok(&wasm::verify_split("प्रत्यतिष्ठिपत्", "प्रति", "अतिष्ठिपत्"));
+    assert!(
+        ver["hits"]
+            .as_array()
+            .expect("hits")
+            .iter()
+            .any(|h| h["baseindex"] == "01.1077" && h["kind"] == "prefixed"),
+        "verify_split must resolve प्रत्यतिष्ठिपत् -> 01.1077 स्था: {ver}"
+    );
+    ok(&wasm::index_drop_family("test_pratya"));
+}
+
+#[test]
+fn test_panini_6_1_81_82_ajayyah_and_anupasarga_prefixed_yat() {
+    // 6.1.81 क्षय्यजय्यौ शक्यार्थे & 6.1.82 क्रय्यस्तदर्थे:
+    // नञ् lookup on अजय्याः strips अ- -> जय्याः, and krt_subanta declines जय्यः/जय्या to जय्याः.
+    let nc = ok(&wasm::nanj_candidates("अजय्याः"));
+    assert!(
+        nc["candidates"]
+            .as_array()
+            .expect("candidates")
+            .iter()
+            .any(|c| c["prefix"] == "अ" && c["base"] == "जय्याः"),
+        "nanj_candidates must unroll अजय्याः -> अ + जय्याः: {nc}"
+    );
+    let m_tbl = ok(&wasm::krt_subanta("shuddha", "यत्", "m", "जय्यः", "01.1096"));
+    let f_tbl = ok(&wasm::krt_subanta("shuddha", "यत्", "f", "जय्या", "01.1096"));
+    assert!(m_tbl["tables"][0]["cells"][2]["forms"]
+        .as_array()
+        .expect("forms")
+        .iter()
+        .any(|v| v == "जय्याः"));
+    assert!(f_tbl["tables"][0]["cells"][2]["forms"]
+        .as_array()
+        .expect("forms")
+        .iter()
+        .any(|v| v == "जय्याः"));
+
+    // Prefixed यत् must stay गुणेन जेय (6.1.81 applies only without upasargas).
+    let up = serde_json::json!([
+        {"base": "जेय", "m": "जेयः", "f": "जेया", "n": "जेयम्"},
+        {"base": "जय्य", "m": "जय्यः", "f": "जय्या", "n": "जय्यम्"}
+    ]);
+    let pref = ok(&wasm::derive_prefixed_krut(
+        "वि",
+        "01.1096",
+        "shuddha",
+        "यत्",
+        &up.to_string(),
+        "ji\\",
+        "krut",
+        "",
+        "",
+    ));
+    let bases: Vec<&str> = pref["rows"]
+        .as_array()
+        .expect("rows")
+        .iter()
+        .filter_map(|r| r["base"].as_str())
+        .collect();
+    assert_eq!(bases, vec!["विजेय"], "prefixed 01.1096 यत् must omit *विजय्य");
+}

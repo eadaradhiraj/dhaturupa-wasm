@@ -602,6 +602,16 @@ pub fn derive_prefixed_krut(
         });
         for (base, m, f, n) in upstream {
             let base_alts = split_alts(base);
+            // Pāṇini 6.1.81–82 nipātana stems (जय्य, क्षय्य, क्रय्य) are unprefixed only.
+            if !effective_stack_slp.is_empty()
+                && krt_deva == "यत्"
+                && !base_alts.is_empty()
+                && base_alts
+                    .iter()
+                    .all(|a| matches!(a.as_str(), "jayya" | "kzayya" | "krayya"))
+            {
+                continue;
+            }
             let ava_a = last_is_ava
                 && !pararupa_stack.is_empty()
                 && !base_alts.is_empty()

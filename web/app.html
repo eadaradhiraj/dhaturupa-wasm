@@ -5,19 +5,85 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="icon" href="data:,">
 <title>Dhātupāṭha — fast dhatu lookup</title>
+<script>
+try {
+  const t = localStorage.getItem('dhatu.theme');
+  if (t === 'dark' || (!t && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
+    document.documentElement.classList.add('dark');
+  }
+} catch {}
+</script>
 <style>
-body { font-family: system-ui, sans-serif; max-width: 60em; margin: 1em auto; padding: 0 1em; }
+:root {
+  color-scheme: light;
+  --bg: #ffffff;
+  --fg: #111111;
+  --muted: #555555;
+  --th-bg: #f0f0f0;
+  --border: #999999;
+  --control-border: #bbbbbb;
+  --control-bg: #f7f7f7;
+  --control-hover: #e8e8e8;
+  --input-bg: #ffffff;
+  --surface: #ffffff;
+  --link: #0055aa;
+  --link-visited: #551a8b;
+  --accent: #0066cc;
+  --accent-ring: rgba(0, 102, 204, 0.2);
+  --shadow: rgba(0, 0, 0, 0.2);
+  --mark-bg: #ffeb3b;
+  --mark-fg: #000000;
+  --mark-active-bg: #ff9800;
+  --mark-active-fg: #000000;
+  --mark-active-outline: #e65100;
+}
+html.dark {
+  color-scheme: dark;
+  --bg: #121417;
+  --fg: #e6e9ef;
+  --muted: #9aa3b2;
+  --th-bg: #1e232a;
+  --border: #3a424e;
+  --control-border: #3d4654;
+  --control-bg: #222730;
+  --control-hover: #2d3440;
+  --input-bg: #181c22;
+  --surface: #1a1e24;
+  --link: #6cb4ff;
+  --link-visited: #b58eff;
+  --accent: #6cb4ff;
+  --accent-ring: rgba(108, 180, 255, 0.28);
+  --shadow: rgba(0, 0, 0, 0.55);
+  --mark-bg: #6b5300;
+  --mark-fg: #fff4c2;
+  --mark-active-bg: #b85d00;
+  --mark-active-fg: #ffffff;
+  --mark-active-outline: #ffa726;
+}
+body { font-family: system-ui, sans-serif; max-width: 60em; margin: 1em auto; padding: 0 1em; background: var(--bg); color: var(--fg); }
+a { color: var(--link); }
+a:visited { color: var(--link-visited); }
+button, input, select {
+  background: var(--control-bg);
+  color: var(--fg);
+  border: 1px solid var(--control-border);
+  border-radius: 3px;
+  padding: .2em .5em;
+}
+input, select { background: var(--input-bg); }
+button { cursor: pointer; }
+button:hover { background: var(--control-hover); }
 nav button { margin-right: .5em; }
 table { border-collapse: collapse; margin: .5em 0; }
-th, td { border: 1px solid #999; padding: .15em .5em; text-align: left; }
-th { background: #f0f0f0; }
+th, td { border: 1px solid var(--border); padding: .15em .5em; text-align: left; }
+th { background: var(--th-bg); }
 .deva { font-size: 1.1em; }
-.muted { color: #555; }
+.muted { color: var(--muted); }
 section.lakara, section.krt { margin-bottom: 1em; }
 .word-readings { padding-left: 1.4em; }
 .word-readings li { margin: .25em 0; }
 .word-readings .reading-slot { font-weight: 600; }
-.word-readings .reading-refs { color: #555; }
+.word-readings .reading-refs { color: var(--muted); }
 .reading-table { margin: .3em 0 .8em; }
 section.word-table { margin-bottom: 1em; }
 .table-wrap { display: inline-block; vertical-align: top; }
@@ -31,10 +97,10 @@ section.word-table { margin-bottom: 1em; }
   display: flex;
   align-items: center;
   gap: 6px;
-  background: #ffffff;
-  border: 1px solid #bbb;
+  background: var(--surface);
+  border: 1px solid var(--control-border);
   border-radius: 6px;
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.2);
+  box-shadow: 0 4px 14px var(--shadow);
   padding: 6px 10px;
   font-size: 0.9em;
   max-width: calc(100vw - 32px);
@@ -42,26 +108,26 @@ section.word-table { margin-bottom: 1em; }
 .find-bar[hidden] { display: none !important; }
 .find-bar input {
   padding: 4px 8px;
-  border: 1px solid #ccc;
+  border: 1px solid var(--control-border);
   border-radius: 4px;
   font-size: 1em;
   width: 220px;
 }
 .find-bar input:focus {
   outline: none;
-  border-color: #0066cc;
-  box-shadow: 0 0 0 2px rgba(0, 102, 204, 0.2);
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent-ring);
 }
 .find-bar button {
   padding: 2px 6px;
-  border: 1px solid #ccc;
-  background: #f7f7f7;
+  border: 1px solid var(--control-border);
+  background: var(--control-bg);
   border-radius: 4px;
   cursor: pointer;
   font-size: 0.85em;
   line-height: 1.4;
 }
-.find-bar button:hover { background: #e8e8e8; }
+.find-bar button:hover { background: var(--control-hover); }
 #find-count {
   font-size: 0.85em;
   min-width: 48px;
@@ -70,22 +136,22 @@ section.word-table { margin-bottom: 1em; }
 }
 #find-deva {
   font-size: 0.95em;
-  color: #0066cc;
+  color: var(--accent);
   max-width: 120px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 mark.find-match {
-  background-color: #ffeb3b;
-  color: #000;
+  background-color: var(--mark-bg);
+  color: var(--mark-fg);
   border-radius: 2px;
   padding: 0 1px;
 }
 mark.find-match.find-active {
-  background-color: #ff9800;
-  color: #000;
-  outline: 2px solid #e65100;
+  background-color: var(--mark-active-bg);
+  color: var(--mark-active-fg);
+  outline: 2px solid var(--mark-active-outline);
   font-weight: bold;
 }
 </style>
@@ -97,6 +163,7 @@ mark.find-match.find-active {
 <button id="nav-search">Form search</button>
 <button id="nav-word">Decline a word</button>
 <button id="nav-find" title="Find in page (Ctrl+F)">🔍 Find</button>
+<button id="nav-theme" type="button" title="Toggle dark mode" aria-label="Toggle dark mode" aria-pressed="false">🌙 Dark</button>
 <span id="status" class="muted" role="status"></span>
 <span id="build" class="muted"></span>
 </nav>

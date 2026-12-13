@@ -4,6 +4,7 @@
 
 use crate::args::Agama as A;
 use crate::args::Aupadeshika as Au;
+use crate::args::BaseKrt;
 use crate::args::Sanadi as S;
 use crate::args::Sup;
 use crate::args::Unadi;
@@ -297,6 +298,19 @@ fn apply_ac_sandhi_at_term_boundary(p: &mut Prakriya, i: usize) -> Option<()> {
             // Bo + ya -> Bavya, BO + ya -> BAvya
             let sub = if t.has_antya('o') { "av" } else { "Av" };
             p.run_at("6.1.79", i, op::antya(sub));
+        }
+    } else if x.is_dhatu()
+        && x.has_antya('e')
+        && y.is_pratyaya()
+        && y.is(BaseKrt::yat)
+        && p.find_prev_where(i, |t| !t.is_empty()).is_none()
+    {
+        if x.has_u_in(&["kzi\\", "ji\\"]) {
+            // 6.1.81 क्षय्यजय्यौ शक्यार्थे (केवलौ / अनुपसर्गकौ)
+            p.optional_run("6.1.81", |p| p.set(i, op::antya("ay")));
+        } else if x.has_u("qukrI\\Y") {
+            // 6.1.82 क्रय्यस्तदर्थे
+            p.optional_run("6.1.82", |p| p.set(i, op::antya("ay")));
         }
     } else if hal_ni_ap_dirgha() && y.is_aprkta() && (y.is(Sup::su) || y.has_u_in(&["tip", "sip"]))
     {
