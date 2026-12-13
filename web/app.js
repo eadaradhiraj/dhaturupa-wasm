@@ -937,6 +937,45 @@ async function runDetailSearch() {
 el('detail-go').onclick = runDetailSearch;
 el('detail-q').addEventListener('keypress', (e) => { if (e.key === 'Enter') runDetailSearch(); });
 
+const SPLIT_WAVE = 8;
+
+async function verifySplitWaves(
+  splits,
+  { shardPrefix, shardFile, query, devaQuery = '', stopOnDirect = false, stopOnFirstHit = false, alive, onHit },
+) {
+  const tried = new Set();
+  let hadDirectHits = false;
+  for (let i = 0; i < splits.length; i += SPLIT_WAVE) {
+    if (!alive()) return;
+    const wave = splits.slice(i, i + SPLIT_WAVE).filter((s) => {
+      const isDirect = stopOnDirect && `${s.stack}${s.base}` === devaQuery;
+      return !(hadDirectHits && !isDirect);
+    });
+    if (wave.length === 0) break;
+    const uniqueShards = [...new Set(wave.map((s) => s.shard))];
+    await Promise.all(
+      uniqueShards.map((sh) => loadShard(shardPrefix + sh, shardFile(sh)).catch(() => {})),
+    );
+    for (const s of wave) {
+      if (!alive()) return;
+      const isDirect = stopOnDirect && `${s.stack}${s.base}` === devaQuery;
+      if (hadDirectHits && !isDirect) return;
+      const id = `${s.stack} ${s.base}`;
+      if (tried.has(id)) continue;
+      tried.add(id);
+      const v = ok(verify_split(query, s.stack, s.base), 'verify');
+      let accepted = 0;
+      for (const hit of v.hits) {
+        if (onHit(hit)) accepted += 1;
+      }
+      if (accepted > 0) {
+        if (stopOnFirstHit) return;
+        if (isDirect) hadDirectHits = true;
+      }
+    }
+  }
+}
+
 async function runFormSearch() {
   show('view-search');
   let q = el('search-q').value.trim();
@@ -972,74 +1011,60 @@ async function runFormSearch() {
     if (reads.length === 0) throw new Error('query is not Devanagari or Harvard-Kyoto');
     const hits = [];
     const seen = new Set();
-    for (const r of reads.slice(0, 8)) {
-      const n = ok(index_shard(r.text, SHARDS), 'shard').shard;
-      // Two sharded sets answer any query: base (ting/krt/prefixed) and
-      // global subanta (declined) forms, under distinct cache keys.
-      const shardPath = `data/shards/shard-${String(n).padStart(2, '0')}.index.json`;
-      const subPath = `data/shards/sub-${String(n).padStart(2, '0')}.index.json`;
-      await Promise.all([
-        loadShard('b' + n, shardPath),
-        loadShard('u' + n, subPath),
-      ]);
+    const addHit = (hit) => {
+      const id = JSON.stringify(hit);
+      if (seen.has(id)) return false;
+      seen.add(id);
+      hits.push(hit);
+      return true;
+    };
+    const readShards = reads.slice(0, 8).map((r) => ({
+      text: r.text,
+      n: ok(index_shard(r.text, SHARDS), 'shard').shard,
+    }));
+    await Promise.all([
+      ensureSplitter(),
+      ...[...new Set(readShards.map((r) => r.n))].flatMap((n) => {
+        const pad = String(n).padStart(2, '0');
+        // Two sharded sets answer any query: base (ting/krt/prefixed) and
+        // global subanta (declined) forms, under distinct cache keys.
+        return [
+          loadShard('b' + n, `data/shards/shard-${pad}.index.json`),
+          loadShard('u' + n, `data/shards/sub-${pad}.index.json`),
+        ];
+      }),
+    ]);
+    for (const { text: rText, n } of readShards) {
       for (const prefix of ['b', 'u']) {
-        const res = ok(index_query_family(prefix + n, r.text), 'query');
-        for (const hit of res.hits) {
-          const id = JSON.stringify(hit);
-          if (!seen.has(id)) {
-            seen.add(id);
-            hits.push(hit);
-          }
-        }
+        const res = ok(index_query_family(prefix + n, rText), 'query');
+        for (const hit of res.hits) addHit(hit);
       }
     }
     // Prefixed forms ship in neither shard set: split the query into
     // (upasarga, base) candidates and soundness-verify each by exact
     // regeneration — this also covers unlisted stacks.
-    await ensureSplitter();
     const splitCandidates = ok(split_query(q, SHARDS), 'splits').splits;
-    const triedSplits = new Set();
-    let hadDirectHits = false;
-    for (const s of splitCandidates.slice(0, 48)) {
-      if (!alive()) return;
-      const devaQuery = (reads[0] && reads[0].text) || q;
-      const isDirect = `${s.stack}${s.base}` === devaQuery;
-      if (hadDirectHits && !isDirect) {
-        // Direct splits have already answered the query; skip heavy sandhi hypotheses.
-        break;
-      }
-      const id = `${s.stack} ${s.base}`;
-      if (triedSplits.has(id)) continue;
-      triedSplits.add(id);
-      const file = `data/shards/shard-${String(s.shard).padStart(2, '0')}.index.json`;
-      await loadShard('b' + s.shard, file).catch(() => {});
-      const v = ok(verify_split(q, s.stack, s.base), 'verify');
-      for (const hit of v.hits) {
-        const key = JSON.stringify(hit);
-        if (!seen.has(key)) {
-          seen.add(key);
-          hits.push(hit);
-          if (isDirect) hadDirectHits = true;
-        }
-      }
-    }
+    const devaQuery = (reads[0] && reads[0].text) || q;
+    await verifySplitWaves(splitCandidates.slice(0, 48), {
+      shardPrefix: 'b',
+      shardFile: (sh) => `data/shards/shard-${String(sh).padStart(2, '0')}.index.json`,
+      query: q,
+      devaQuery,
+      stopOnDirect: true,
+      alive,
+      onHit: addHit,
+    });
     // Only if base shards yield 0 hits, check whether the form is a declined
     // subanta participle (e.g. प्रददद्भिः ← प्र + ददद्भिः, अभिष्टुवन्तः ← अभि + स्तुवन्तः).
     if (hits.length === 0) {
-      for (const s of splitCandidates.slice(0, 48)) {
-        if (!alive()) return;
-        const sub = `data/shards/sub-${String(s.shard).padStart(2, '0')}.index.json`;
-        await loadShard('u' + s.shard, sub).catch(() => {});
-        const v = ok(verify_split(q, s.stack, s.base), 'verify');
-        for (const hit of v.hits) {
-          const key = JSON.stringify(hit);
-          if (!seen.has(key)) {
-            seen.add(key);
-            hits.push(hit);
-          }
-        }
-        if (hits.length > 0) break;
-      }
+      await verifySplitWaves(splitCandidates.slice(0, 48), {
+        shardPrefix: 'u',
+        shardFile: (sh) => `data/shards/sub-${String(sh).padStart(2, '0')}.index.json`,
+        query: q,
+        stopOnFirstHit: true,
+        alive,
+        onHit: addHit,
+      });
     }
     // Pāṇinian नञ् negation (2.2.6 / 6.3.73–74: अ- before consonant, अन्- before vowel):
     // when direct and upasarga-split lookups find nothing (e.g. अप्रतिजिघृक्षुः,
@@ -1060,32 +1085,24 @@ async function runFormSearch() {
         for (const prefix of ['b', 'u']) {
           const res = ok(index_query_family(prefix + n, nc.base), 'query');
           for (const hit of res.hits) {
-            if (!isNominalHit(hit)) continue;
-            const id = JSON.stringify(hit);
-            if (!seen.has(id)) {
-              seen.add(id);
-              hits.push(hit);
-              if (!matchedNanj) matchedNanj = nc;
-            }
+            if (!isNominalHit(hit) || !addHit(hit)) continue;
+            if (!matchedNanj) matchedNanj = nc;
           }
         }
         if (hits.length === 0) {
           const nSplits = ok(split_query(nc.base, SHARDS), 'splits').splits;
-          for (const s of nSplits.slice(0, 24)) {
-            if (!alive()) return;
-            await loadShard('b' + s.shard, `data/shards/shard-${String(s.shard).padStart(2, '0')}.index.json`).catch(() => {});
-            const v = ok(verify_split(nc.base, s.stack, s.base), 'verify');
-            for (const hit of v.hits) {
-              if (!isNominalHit(hit)) continue;
-              const id = JSON.stringify(hit);
-              if (!seen.has(id)) {
-                seen.add(id);
-                hits.push(hit);
-                if (!matchedNanj) matchedNanj = nc;
-              }
-            }
-            if (hits.length > 0) break;
-          }
+          await verifySplitWaves(nSplits.slice(0, 24), {
+            shardPrefix: 'b',
+            shardFile: (sh) => `data/shards/shard-${String(sh).padStart(2, '0')}.index.json`,
+            query: nc.base,
+            stopOnFirstHit: true,
+            alive,
+            onHit: (hit) => {
+              if (!isNominalHit(hit) || !addHit(hit)) return false;
+              if (!matchedNanj) matchedNanj = nc;
+              return true;
+            },
+          });
         }
         if (hits.length > 0) break;
       }
